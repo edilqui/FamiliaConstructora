@@ -6,26 +6,27 @@ interface CreateProjectParams {
   name: string;
   budget: number;
   status: 'active' | 'paused' | 'completed';
+  hasQuota: boolean;
+  memberIds: string[] | null;
 }
 
-interface UpdateProjectParams {
+interface UpdateProjectParams extends CreateProjectParams {
   id: string;
-  name: string;
-  budget: number;
-  status: 'active' | 'paused' | 'completed';
 }
 
 /**
  * Crea un nuevo proyecto
  */
 export const createProject = async (params: CreateProjectParams): Promise<void> => {
-  const { name, budget, status } = params;
+  const { name, budget, status, hasQuota, memberIds } = params;
 
   const projectsRef = collection(db, 'projects');
   await addDoc(projectsRef, {
     name,
     budget,
     status,
+    hasQuota,
+    memberIds,
     totalSpent: 0,
     createdAt: serverTimestamp(),
   });
@@ -35,13 +36,15 @@ export const createProject = async (params: CreateProjectParams): Promise<void> 
  * Actualiza un proyecto existente
  */
 export const updateProject = async (params: UpdateProjectParams): Promise<void> => {
-  const { id, name, budget, status } = params;
+  const { id, name, budget, status, hasQuota, memberIds } = params;
 
   const projectRef = doc(db, 'projects', id);
   await updateDoc(projectRef, {
     name,
     budget,
     status,
+    hasQuota,
+    memberIds,
     updatedAt: serverTimestamp(),
   });
 };

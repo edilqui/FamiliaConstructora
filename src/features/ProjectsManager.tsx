@@ -17,7 +17,9 @@ import {
   Receipt,
   PlayCircle,
   PauseCircle,
-  StopCircle
+  StopCircle,
+  Users,
+  Check
 } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
 import { useScrollAwareHeader } from '../hooks/useScrollAwareHeader';
@@ -32,13 +34,18 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { useSmartBack } from '../hooks/useSmartBack';
 import { useModalHistory } from '../hooks/useModalHistory';
 import ActionSheet, { MoreButton } from '../components/ActionSheet';
+import { isMemberUser, projectParticipants } from '../lib/projectQuota';
 
 interface ProjectFormData {
   id?: string;
   name: string;
   budget: number;
   status: 'active' | 'paused' | 'completed';
+  hasQuota: boolean;
+  memberIds: string[] | null; // null = todos los miembros
 }
+
+const EMPTY_FORM: ProjectFormData = { name: '', budget: 0, status: 'active', hasQuota: true, memberIds: null };
 
 interface ProjectStats {
   totalSpent: number;
@@ -50,11 +57,12 @@ interface ProjectStats {
 export default function ProjectsManager() {
   const navigate = useNavigate();
   const goBack = useSmartBack('/settings');
-  const { projects } = useDashboardData();
+  const { projects, users } = useDashboardData();
+  const members = useMemo(() => users.filter(isMemberUser), [users]);
 
   // Estados
   const [showForm, setShowForm] = useState(false);
-  const [formData, setFormData] = useState<ProjectFormData>({ name: '', budget: 0, status: 'active' });
+  const [formData, setFormData] = useState<ProjectFormData>(EMPTY_FORM);
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -99,20 +107,29 @@ export default function ProjectsManager() {
   };
 
   const handleOpenCreateForm = () => {
-    setFormData({ name: '', budget: 0, status: 'active' });
+    setFormData(EMPTY_FORM);
     setIsEditing(false);
     setShowForm(true);
   };
 
   const handleOpenEditForm = (project: Project) => {
-    setFormData({ ...project });
+    setFormData({ ...project, hasQuota: !!project.hasQuota, memberIds: project.memberIds?.length ? project.memberIds : null });
     setIsEditing(true);
     setShowForm(true);
   };
 
   const handleCloseForm = () => {
     setShowForm(false);
-    setFormData({ name: '', budget: 0, status: 'active' });
+    setFormData(EMPTY_FORM);
+  };
+
+  const isChosen = (userId: string) => !formData.memberIds || formData.memberIds.includes(userId);
+  const toggleMember = (userId: string) => {
+    const current = formData.memberIds ?? members.map((m) => m.id);
+    const next = current.includes(userId) ? current.filter((id) => id !== userId) : [...current, userId];
+    // Todos marcados se guarda como null: así un miembro nuevo entra solo
+    const all = members.every((m) => next.includes(m.id));
+    setFormData({ ...formData, memberIds: all ? null : next });
   };
 
   // El atrás del sistema cierra el formulario en lugar de salir de la pantalla
@@ -122,14 +139,17 @@ export default function ProjectsManager() {
     e.preventDefault();
     if (loading) return;
     if (!formData.name.trim()) return showFeedback('Nombre requerido', 'error');
+    if (formData.hasQuota && formData.memberIds?.length === 0) return showFeedback('Elige al menos un integrante', 'error');
 
     setLoading(true);
     try {
       if (isEditing && formData.id) {
-        await updateProject({ ...formData, id: formData.id });
+        const { id, name, budget, status, hasQuota, memberIds } = formData;
+        await updateProject({ id, name, budget, status, hasQuota, memberIds });
         showFeedback('Proyecto actualizado', 'success');
       } else {
-        await createProject(formData);
+        const { name, budget, status, hasQuota, memberIds } = formData;
+        await createProject({ name, budget, status, hasQuota, memberIds });
         showFeedback('Proyecto creado', 'success');
       }
       setTimeout(handleCloseForm, 500);
@@ -284,6 +304,12 @@ export default function ProjectsManager() {
                         <StatusIcon className="w-3 h-3" />
                         {statusStyle.label}
                       </div>
+                      {project.hasQuota && (
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wide mt-1 ml-1 bg-emerald-50 text-emerald-700">
+                          <Users className="w-3 h-3" />
+                          Cuota · {projectParticipants(project, users).length}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -355,7 +381,7 @@ export default function ProjectsManager() {
       {/* --- MODAL --- */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto animate-in zoom-in-95 duration-200">
             <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
               <h2 className="font-bold text-gray-800">
                 {isEditing ? 'Editar Proyecto' : 'Nuevo Proyecto'}
@@ -418,6 +444,45 @@ export default function ProjectsManager() {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* CUOTA POR INTEGRANTE */}
+              <div className="rounded-xl border border-gray-200 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, hasQuota: !formData.hasQuota })}
+                  aria-pressed={formData.hasQuota}
+                  className="w-full flex items-center justify-between gap-3 p-3 text-left"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-gray-800">Lleva cuota por integrante</span>
+                    <span className="block text-xs text-gray-500">Reparte el presupuesto y muestra cuánto le falta a cada uno</span>
+                  </span>
+                  <span className={cn('w-11 h-6 rounded-full p-0.5 transition-colors flex-shrink-0', formData.hasQuota ? 'bg-emerald-500' : 'bg-gray-300')}>
+                    <span className={cn('block w-5 h-5 bg-white rounded-full shadow transition-transform', formData.hasQuota && 'translate-x-5')} />
+                  </span>
+                </button>
+                {formData.hasQuota && (
+                  <div className="border-t border-gray-100 p-3 bg-gray-50/60">
+                    <p className="text-xs font-bold text-gray-500 uppercase mb-2">Integrantes</p>
+                    <div className="space-y-1">
+                      {members.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => toggleMember(m.id)}
+                          className="w-full min-h-11 flex items-center gap-3 px-2 rounded-lg hover:bg-white text-left"
+                        >
+                          <span className={cn('w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0', isChosen(m.id) ? 'bg-emerald-500 border-emerald-500' : 'border-gray-300 bg-white')}>
+                            {isChosen(m.id) && <Check className="w-3.5 h-3.5 text-white" />}
+                          </span>
+                          <span className="text-sm text-gray-800 truncate">{m.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-400 mt-2">Los colaboradores no llevan cuota; lo que aportan ayuda a completar el proyecto principal.</p>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2 flex gap-3">

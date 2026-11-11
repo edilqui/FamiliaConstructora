@@ -11,6 +11,7 @@ import { useSmartBack } from '../hooks/useSmartBack';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import TransactionForm from './TransactionForm';
+import ProjectQuotaCard from '../components/ProjectQuotaCard';
 import { useAuthStore } from '../store/useAuthStore';
 import { toast } from '../store/useToastStore';
 
@@ -18,7 +19,7 @@ export default function ProjectExpenses() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const goBack = useSmartBack('/');
-  const { transactions, projects, categories, loading } = useDashboardData();
+  const { transactions, projects, categories, users, loading } = useDashboardData();
 
   // Estados
   const [showExpenseForm, setShowExpenseForm] = useState(false);
@@ -255,6 +256,10 @@ export default function ProjectExpenses() {
           {/* Decoración de fondo */}
           <div className="absolute -bottom-6 -left-6 w-24 h-24 bg-red-50 rounded-full opacity-50 blur-xl" />
         </div>
+
+        {currentProject.hasQuota && (
+          <ProjectQuotaCard project={currentProject} transactions={transactions} users={users} projects={projects} />
+        )}
 
         {/* --- LISTA AGRUPADA POR FECHAS --- */}
         <div className="space-y-6">

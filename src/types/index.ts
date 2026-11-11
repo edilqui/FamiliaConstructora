@@ -16,6 +16,9 @@ export interface Project {
   name: string;
   budget: number; // Presupuesto estimado (puede ser 0)
   status: 'active' | 'completed' | 'paused';
+  // Reparte el presupuesto entre los integrantes (tabla "le corresponde / ha dado / le falta")
+  hasQuota?: boolean;
+  memberIds?: string[] | null; // Integrantes con cuota; vacío o null = todos los miembros
 }
 
 export interface Category {
