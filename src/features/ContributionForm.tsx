@@ -16,12 +16,15 @@ import { isCollaborator } from '../lib/roles';
 interface ContributionFormProps {
   onClose: () => void;
   transactionToEdit?: Transaction;
+  // Duplicar: copia los datos de este aporte en uno nuevo con la fecha y hora actuales
+  duplicateFrom?: Transaction;
 }
 
-export default function ContributionForm({ onClose, transactionToEdit }: ContributionFormProps) {
+export default function ContributionForm({ onClose, transactionToEdit, duplicateFrom }: ContributionFormProps) {
   const { users, transactions } = useDashboardData();
   const currentUser = useAuthStore((state) => state.user);
   const isEditMode = !!transactionToEdit;
+  const isDuplicate = !isEditMode && !!duplicateFrom;
   // Pago directo: este aporte solo cambia junto con su gasto, desde el gasto
   const isLinked = !!transactionToEdit?.linkedTransactionId;
   const linkedExpense = transactions.find((t) => t.id === transactionToEdit?.linkedTransactionId);
@@ -58,8 +61,14 @@ export default function ContributionForm({ onClose, transactionToEdit }: Contrib
       setNotes(transactionToEdit.notes || '');
       setDate(format(transactionToEdit.date, 'yyyy-MM-dd'));
       setTime(format(transactionToEdit.date, 'HH:mm')); // Extraer hora
+    } else if (duplicateFrom) {
+      // Un colaborador solo registra aportes a su nombre
+      if (!collaborator) setUserId(duplicateFrom.userId);
+      setAmount(String(Math.round(duplicateFrom.amount)));
+      setDescription(duplicateFrom.description);
+      setNotes(duplicateFrom.notes || '');
     }
-  }, [transactionToEdit]);
+  }, [transactionToEdit, duplicateFrom]);
 
   const handleDelete = async () => {
     if (!transactionToEdit || !currentUser || isLocked) return;
@@ -209,7 +218,7 @@ export default function ContributionForm({ onClose, transactionToEdit }: Contrib
               <DollarSign className="w-6 h-6" />
             </div>
             <h2 className="text-xl font-bold text-gray-900">
-              {isLinked ? 'Pago directo' : isLocked ? 'Detalle del Aporte' : isEditMode ? 'Editar Aporte' : 'Nuevo Aporte'}
+              {isLinked ? 'Pago directo' : isLocked ? 'Detalle del Aporte' : isEditMode ? 'Editar Aporte' : isDuplicate ? 'Duplicar Aporte' : 'Nuevo Aporte'}
             </h2>
           </div>
           <button onClick={onClose} aria-label="Cerrar formulario" className="p-2.5 bg-gray-100 hover:bg-gray-200 rounded-full transition-colors">
@@ -224,6 +233,12 @@ export default function ContributionForm({ onClose, transactionToEdit }: Contrib
             <div className="bg-red-50 text-red-600 text-sm p-4 rounded-xl flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <p>{error}</p>
+            </div>
+          )}
+
+          {isDuplicate && (
+            <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3 text-xs text-blue-800 leading-relaxed">
+              Copia de <strong>{duplicateFrom?.description}</strong> con la fecha de hoy. Revisa los datos y registra.
             </div>
           )}
 
@@ -254,7 +269,7 @@ export default function ContributionForm({ onClose, transactionToEdit }: Contrib
                   aria-label="Monto del aporte"
                   className="w-full pl-10 pr-4 py-4 text-4xl font-bold text-gray-900 bg-emerald-50/50 border-2 border-transparent focus:border-emerald-500 rounded-2xl focus:bg-white focus:outline-none transition-all placeholder:text-gray-300"
                   required
-                  autoFocus={!isEditMode}
+                  autoFocus={!isEditMode && !isDuplicate}
                 />
               </div>
               <button

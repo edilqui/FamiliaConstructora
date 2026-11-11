@@ -19,10 +19,13 @@ import TransactionForm from './TransactionForm';
 import NotificationButton from '../components/NotificationButton';
 import CategorySelector from '../components/CategorySelector';
 import ActivitySelector from '../components/ActivitySelector';
+import TransactionDetail from '../components/TransactionDetail';
+import { runAfterModalClosed } from '../hooks/useModalHistory';
+import type { Transaction } from '../types';
 import { bulkUpdateTransactions, bulkClearActivityFromTransactions } from '../services/transactionService';
 
 export default function Expenses() {
-  const { transactions, projects, categories, totalContributions, totalExpenses, totalInBox, loading } = useDashboardData();
+  const { transactions, users, projects, categories, totalContributions, totalExpenses, totalInBox, loading } = useDashboardData();
   const { stages, activities } = useConstructionData();
   const user = useAuthStore((state) => state.user);
 
@@ -43,8 +46,47 @@ export default function Expenses() {
     if (transaction.type === 'expense') setShowExpenseForm(true);
     else setShowContributionForm(true);
   };
-  const handleCloseExpenseForm = () => { setShowExpenseForm(false); setTransactionToEdit(undefined); };
-  const handleCloseContributionForm = () => { setShowContributionForm(false); setTransactionToEdit(undefined); };
+  const handleCloseExpenseForm = () => { setShowExpenseForm(false); setTransactionToEdit(undefined); setDuplicateSource(undefined); };
+  const handleCloseContributionForm = () => { setShowContributionForm(false); setTransactionToEdit(undefined); setDuplicateSource(undefined); };
+
+  // ── Detalle (resumen antes de editar) y duplicar ───────────────────────────
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [duplicateSource, setDuplicateSource] = useState<{ transaction: Transaction; paymentSource: string } | undefined>(undefined);
+  // Se busca por id para reflejar ediciones y cerrarse si el movimiento se elimina
+  const detailTransaction = transactions.find((t) => t.id === detailId);
+  // Un aporte de pago directo se gestiona desde su gasto
+  const linkedExpenseOf = (t: Transaction) =>
+    t.type === 'contribution' && t.linkedTransactionId
+      ? transactions.find((x) => x.id === t.linkedTransactionId && x.type === 'expense')
+      : undefined;
+
+  const detailEditTarget = detailTransaction && (linkedExpenseOf(detailTransaction) ?? detailTransaction);
+  const detailEditHint = !detailEditTarget ? undefined
+    : collaborator ? (detailEditTarget.type === 'expense' ? 'Solo un miembro puede modificar los gastos' : 'Solo un miembro puede cambiar un aporte ya registrado')
+    : undefined;
+  const detailDuplicateHint = !detailEditTarget ? undefined
+    : collaborator && detailEditTarget.type === 'expense' ? 'Solo un miembro puede registrar gastos'
+    : undefined;
+
+  const handleDetailEdit = () => {
+    if (detailEditTarget) handleEditTransaction(detailEditTarget);
+  };
+
+  const handleDetailDuplicate = () => {
+    if (!detailTransaction || !detailEditTarget) return;
+    // Pago directo: se duplica el gasto y quien pagó de su bolsillo
+    const payer = detailEditTarget.linkedTransactionId
+      ? transactions.find((x) => x.id === detailEditTarget.linkedTransactionId)?.userId
+      : undefined;
+    const copy = { transaction: detailEditTarget, paymentSource: payer ?? 'caja' };
+    setDetailId(null);
+    runAfterModalClosed(() => {
+      setTransactionToEdit(undefined);
+      setDuplicateSource(copy);
+      if (copy.transaction.type === 'expense') setShowExpenseForm(true);
+      else setShowContributionForm(true);
+    });
+  };
 
   // ── Filtros ─────────────────────────────────────────────────────────────────
   const [searchTerm, setSearchTerm] = useState('');
@@ -101,7 +143,7 @@ export default function Expenses() {
       toggleSelection(t.id);
       return;
     }
-    handleEditTransaction(t);
+    setDetailId(t.id);
   };
 
   const toggleSelection = (id: string) => {
@@ -773,17 +815,36 @@ export default function Expenses() {
         </div>
       )}
 
+      {/* Resumen del movimiento; queda debajo del formulario al editar */}
+      {detailTransaction && (
+        <TransactionDetail
+          transaction={detailTransaction}
+          transactions={transactions}
+          users={users}
+          boxAfter={runningBalanceById.get(detailTransaction.id)}
+          editHint={detailEditHint}
+          duplicateHint={detailDuplicateHint}
+          onClose={() => setDetailId(null)}
+          onEdit={handleDetailEdit}
+          onDuplicate={handleDetailDuplicate}
+          onOpen={setDetailId}
+        />
+      )}
+
       {/* Modales normales */}
       {showContributionForm && (
         <ContributionForm
           onClose={handleCloseContributionForm}
           transactionToEdit={transactionToEdit?.type === 'contribution' ? transactionToEdit : undefined}
+          duplicateFrom={duplicateSource?.transaction.type === 'contribution' ? duplicateSource.transaction : undefined}
         />
       )}
       {showExpenseForm && (
         <TransactionForm
           onClose={handleCloseExpenseForm}
           transactionToEdit={transactionToEdit?.type === 'expense' ? transactionToEdit : undefined}
+          duplicateFrom={duplicateSource?.transaction.type === 'expense' ? duplicateSource.transaction : undefined}
+          duplicatePaymentSource={duplicateSource?.paymentSource}
         />
       )}
     </div>

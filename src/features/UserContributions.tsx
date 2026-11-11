@@ -20,7 +20,7 @@ import { es } from 'date-fns/locale';
 import ContributionForm from './ContributionForm';
 import ContributionDetail from '../components/ContributionDetail';
 import CommitmentCard from '../components/CommitmentCard';
-import { getRunningTotals, sortOldestFirst } from '../lib/contributions';
+import { getRunningTotals, groupByMonth, sortOldestFirst } from '../lib/contributions';
 import { buildContributionStatementCsv, downloadCsv } from '../lib/exportCsv';
 import { toast } from '../store/useToastStore';
 
@@ -84,6 +84,7 @@ export default function UserContributions() {
   }, [userContributions, filterYear, filterMonth]);
 
   const filteredTotal = filteredContributions.reduce((sum, c) => sum + c.amount, 0);
+  const monthGroups = useMemo(() => groupByMonth(filteredContributions), [filteredContributions]);
   const hasActiveFilter = filterYear !== 'all';
 
   // Se busca por id para que el detalle refleje ediciones y se cierre si el aporte se elimina
@@ -371,41 +372,55 @@ export default function UserContributions() {
                   {filteredContributions.length === 0 && (
                     <p className="text-center text-gray-400 text-sm py-8">Sin aportes en este período</p>
                   )}
-                  {filteredContributions.map((contribution) => (
-                    <button
-                      key={contribution.id}
-                      onClick={() => setDetailId(contribution.id)}
-                      className="w-full p-3 lg:px-4 lg:py-3 flex lg:grid lg:grid-cols-[auto_1fr_200px_140px] items-center gap-3 lg:gap-4 hover:bg-gray-50 transition-colors text-left"
-                    >
-                      {/* Icono */}
-                      <div className="p-2 bg-green-50 rounded-lg text-green-600 flex-shrink-0">
-                        <TrendingUp className="w-4 h-4" />
-                      </div>
-
-                      {/* Descripción - Layout móvil y desktop */}
-                      <div className="flex-1 min-w-0 lg:flex-none">
-                        <p className="text-sm font-medium text-gray-800 truncate">{contribution.description}</p>
-                        {/* Fecha solo en móvil */}
-                        <p className="text-xs text-gray-400 lg:hidden">
-                          {format(contribution.date, "d MMM yyyy • HH:mm", { locale: es })}
-                        </p>
-                      </div>
-
-                      {/* Fecha (solo desktop) */}
-                      <div className="hidden lg:block text-center text-sm text-gray-600">
-                        {format(contribution.date, "d MMM yyyy • HH:mm", { locale: es })}
-                      </div>
-
-                      {/* Monto */}
-                      <div className="text-right flex-shrink-0">
-                        <span className="font-bold text-emerald-600 text-sm lg:text-base">
-                          +{formatCurrency(contribution.amount)}
+                  {monthGroups.map((group) => (
+                    <div key={group.key}>
+                      {/* Subtotal del mes */}
+                      <div className="flex items-center justify-between gap-3 px-4 py-2.5 bg-emerald-50/60 border-y border-emerald-100 first:border-t-0">
+                        <span className="text-xs font-bold text-gray-700 uppercase tracking-wider">
+                          {format(group.date, 'MMMM yyyy', { locale: es })}
+                          <span className="font-medium text-gray-500 normal-case tracking-normal"> · {group.items.length} {group.items.length === 1 ? 'aporte' : 'aportes'}</span>
                         </span>
-                        <p className="text-xs mt-0.5 text-gray-500 tabular-nums">
-                          Acum.: {formatCurrency(runningTotals.get(contribution.id) ?? 0)}
-                        </p>
+                        <span className="text-sm font-bold text-emerald-700 tabular-nums">{formatCurrency(group.total)}</span>
                       </div>
-                    </button>
+                      <div className="divide-y divide-gray-50">
+                      {group.items.map((contribution) => (
+                        <button
+                          key={contribution.id}
+                          onClick={() => setDetailId(contribution.id)}
+                          className="w-full p-3 lg:px-4 lg:py-3 flex lg:grid lg:grid-cols-[auto_1fr_200px_140px] items-center gap-3 lg:gap-4 hover:bg-gray-50 transition-colors text-left"
+                        >
+                          {/* Icono */}
+                          <div className="p-2 bg-green-50 rounded-lg text-green-600 flex-shrink-0">
+                            <TrendingUp className="w-4 h-4" />
+                          </div>
+
+                          {/* Descripción - Layout móvil y desktop */}
+                          <div className="flex-1 min-w-0 lg:flex-none">
+                            <p className="text-sm font-medium text-gray-800 truncate">{contribution.description}</p>
+                            {/* Fecha solo en móvil */}
+                            <p className="text-xs text-gray-400 lg:hidden">
+                              {format(contribution.date, "d MMM yyyy • HH:mm", { locale: es })}
+                            </p>
+                          </div>
+
+                          {/* Fecha (solo desktop) */}
+                          <div className="hidden lg:block text-center text-sm text-gray-600">
+                            {format(contribution.date, "d MMM yyyy • HH:mm", { locale: es })}
+                          </div>
+
+                          {/* Monto */}
+                          <div className="text-right flex-shrink-0">
+                            <span className="font-bold text-emerald-600 text-sm lg:text-base">
+                              +{formatCurrency(contribution.amount)}
+                            </span>
+                            <p className="text-xs mt-0.5 text-gray-500 tabular-nums">
+                              Acum.: {formatCurrency(runningTotals.get(contribution.id) ?? 0)}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               </div>

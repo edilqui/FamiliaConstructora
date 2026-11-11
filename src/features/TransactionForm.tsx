@@ -25,13 +25,17 @@ interface TransactionFormProps {
   defaultActivity?: { id: string; name: string; stageId: string; stageName: string };
   prefill?: { amount: number; description: string };
   onSaved?: (transactionId: string) => Promise<void>; // No debe lanzar: el gasto ya quedó guardado
+  // Duplicar: copia los datos de este gasto en uno nuevo con la fecha y hora actuales
+  duplicateFrom?: Transaction;
+  duplicatePaymentSource?: string; // 'caja' o el userId que pagó de su bolsillo
 }
 
-export default function TransactionForm({ onClose, defaultProjectId, transactionToEdit, defaultActivity, prefill, onSaved }: TransactionFormProps) {
+export default function TransactionForm({ onClose, defaultProjectId, transactionToEdit, defaultActivity, prefill, onSaved, duplicateFrom, duplicatePaymentSource }: TransactionFormProps) {
   const { projects, categories, totalInBox, users, transactions, loading: dataLoading } = useDashboardData();
   const { stages, activities } = useConstructionData();
   const user = useAuthStore((state) => state.user);
   const isEditMode = !!transactionToEdit;
+  const isDuplicate = !isEditMode && !!duplicateFrom;
 
   // Pago directo: aporte vinculado que debe seguir a este gasto
   const linkedContribution = transactionToEdit?.linkedTransactionId
@@ -52,7 +56,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
   const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [time, setTime] = useState(format(new Date(), 'HH:mm'));
 
-  const [paymentSource, setPaymentSource] = useState<string>('caja');
+  const [paymentSource, setPaymentSource] = useState<string>(isDuplicate ? duplicatePaymentSource || 'caja' : 'caja');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -87,34 +91,35 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
     }
   }, [quantity, unitPrice, detailedMode]);
 
-  // Cargar datos en edición
+  // Cargar datos en edición, o copiarlos al duplicar (la fecha queda en hoy y sin recibo)
+  const source = transactionToEdit ?? duplicateFrom;
   useEffect(() => {
-    if (transactionToEdit) {
-      setProjectId(transactionToEdit.projectId || '');
-      setCategoryId(transactionToEdit.categoryId || '');
-      setAmount(String(Math.round(transactionToEdit.amount)));
-      setDescription(transactionToEdit.description);
-      setNotes(transactionToEdit.notes || '');
-      setDate(format(transactionToEdit.date, 'yyyy-MM-dd'));
-      setTime(format(transactionToEdit.date, 'HH:mm'));
+    if (source) {
+      setProjectId(source.projectId || '');
+      setCategoryId(source.categoryId || '');
+      setAmount(String(Math.round(source.amount)));
+      setDescription(source.description);
+      setNotes(source.notes || '');
+      if (transactionToEdit) {
+        setDate(format(transactionToEdit.date, 'yyyy-MM-dd'));
+        setTime(format(transactionToEdit.date, 'HH:mm'));
+      }
 
-      if (transactionToEdit.quantity !== undefined && transactionToEdit.unitPrice !== undefined) {
+      if (source.quantity != null && source.unitPrice != null) {
         setDetailedMode(true);
-        setQuantity(transactionToEdit.quantity.toString());
-        setUnitPrice(transactionToEdit.unitPrice.toString());
+        setQuantity(source.quantity.toString());
+        setUnitPrice(source.unitPrice.toString());
       }
 
-      if (transactionToEdit.activityId) {
+      if (source.activityId) {
         setShowActivitySelector(true);
-        setSelectedStageId(transactionToEdit.stageId || '');
-        setSelectedStageName(transactionToEdit.stageName || '');
-        setSelectedActivityId(transactionToEdit.activityId);
-        setSelectedActivityName(transactionToEdit.activityName || '');
+        setSelectedStageId(source.stageId || '');
+        setSelectedStageName(source.stageName || '');
+        setSelectedActivityId(source.activityId);
+        setSelectedActivityName(source.activityName || '');
       }
-
-      // Cargar la foto del recibo existente
     }
-  }, [transactionToEdit]);
+  }, [source]);
 
   const handleDelete = async () => {
     if (!transactionToEdit || !user) return;
@@ -354,7 +359,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
         {/* Header */}
         <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-sm px-6 py-4 border-b border-gray-100 flex items-center justify-between">
           <h2 className="text-xl font-bold text-gray-900">
-            {isEditMode ? 'Editar Gasto' : 'Registrar Gasto'}
+            {isEditMode ? 'Editar Gasto' : isDuplicate ? 'Duplicar Gasto' : 'Registrar Gasto'}
           </h2>
           <button onClick={onClose} aria-label="Cerrar formulario" className="p-2.5 bg-gray-100 hover:bg-gray-200 rounded-full transition-colors">
             <X className="w-5 h-5 text-gray-600" />
@@ -368,6 +373,12 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
             <div className="bg-red-50 text-red-600 text-sm p-4 rounded-xl flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <p>{error}</p>
+            </div>
+          )}
+
+          {isDuplicate && (
+            <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3 text-xs text-blue-800 leading-relaxed">
+              Copia de <strong>{duplicateFrom?.description}</strong> con la fecha de hoy. Revisa los datos y registra.
             </div>
           )}
 
@@ -444,7 +455,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
                       : "border-transparent focus:border-red-500 focus:bg-white"
                   )}
                   required
-                  autoFocus={!isEditMode && !detailedMode}
+                  autoFocus={!isEditMode && !isDuplicate && !detailedMode}
                   disabled={detailedMode}
                   readOnly={detailedMode}
                 />
