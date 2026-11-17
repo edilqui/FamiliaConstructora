@@ -86,7 +86,13 @@ export default function ContributionDetail({ contribution, runningTotal, registe
             <div className="space-y-2">
               <div className="text-xs text-blue-800 bg-blue-50/70 border border-blue-100 rounded-xl p-3 leading-relaxed flex gap-2.5">
                 <Link2 className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
-                {linked?.type === 'loan_repayment' ? (
+                {linked?.type === 'loan_repayment' && !linked.forgiven ? (
+                  <p>
+                    Es un <strong>pago de bolsillo</strong>: pagó la devolución a <strong>{linked.lenderName}</strong>
+                    {' '}({formatCurrency(linked.amount)}, {format(linked.date, 'd MMM yyyy', { locale: es })}).
+                    Para cambiarlo o eliminarlo, abre esa devolución.
+                  </p>
+                ) : linked?.type === 'loan_repayment' ? (
                   <p>
                     Este aporte viene de un <strong>préstamo perdonado</strong>{linked.lenderName ? <> por <strong>{linked.lenderName}</strong></> : null}.
                     Para deshacerlo, abre el préstamo.
@@ -107,7 +113,7 @@ export default function ContributionDetail({ contribution, runningTotal, registe
                   className="w-full min-h-11 py-3 bg-blue-600 text-white rounded-xl font-semibold shadow-md shadow-blue-200 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
                 >
                   <ExternalLink className="w-4 h-4" />
-                  {linked.type === 'loan_repayment' ? 'Abrir el préstamo' : 'Abrir el gasto vinculado'}
+                  {linked.type === 'loan_repayment' ? (linked.forgiven ? 'Abrir el préstamo' : 'Abrir la devolución') : 'Abrir el gasto vinculado'}
                 </button>
               )}
               {!canEdit && <p className="text-xs text-gray-500 text-center">Solo un miembro puede cambiar los movimientos.</p>}

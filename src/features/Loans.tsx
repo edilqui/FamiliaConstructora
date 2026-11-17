@@ -23,7 +23,7 @@ export default function Loans() {
   const goBack = useSmartBack('/balance');
   const user = useAuthStore((state) => state.user);
   const canEdit = user?.role !== 'collaborator';
-  const { transactions, loading } = useDashboardData();
+  const { transactions, users, loading } = useDashboardData();
   const { hidden: headerHidden, spacerHeight, headerRef } = useScrollAwareHeader();
 
   const summary = useMemo(() => summarizeLoans(transactions), [transactions]);
@@ -61,6 +61,12 @@ export default function Loans() {
 
   const linkedExpense = (t: Transaction) =>
     t.linkedTransactionId ? transactions.find((x) => x.id === t.linkedTransactionId && x.type === 'expense') : undefined;
+  // Devolución que alguien pagó de su bolsillo
+  const pocketPayer = (t: Transaction) => {
+    if (t.type !== 'loan_repayment' || t.forgiven || !t.linkedTransactionId) return undefined;
+    const c = transactions.find((x) => x.id === t.linkedTransactionId && x.type === 'contribution');
+    return c ? users.find((u) => u.id === c.userId)?.name.split(' ')[0] : undefined;
+  };
 
   const renderLender = (l: LenderSummary) => {
     const isOpen = expanded === l.key;
@@ -127,7 +133,7 @@ export default function Loans() {
                 >
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-900 truncate">
-                      {isLoan ? (expense ? `Pagó: ${expense.description}` : 'Préstamo') : t.forgiven ? 'Saldo perdonado' : 'Devolución'}
+                      {isLoan ? (expense ? `Pagó: ${expense.description}` : 'Préstamo') : t.forgiven ? 'Saldo perdonado' : pocketPayer(t) ? `Devolución · la pagó ${pocketPayer(t)}` : 'Devolución'}
                     </p>
                     <p className="text-xs text-gray-500 truncate">
                       {format(t.date, "d MMM yyyy", { locale: es })}

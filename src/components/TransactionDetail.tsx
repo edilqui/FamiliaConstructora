@@ -48,6 +48,7 @@ export default function TransactionDetail({
   const linked = t.linkedTransactionId ? transactions.find((x) => x.id === t.linkedTransactionId) : undefined;
   const directPayer = isExpense && linked?.type === 'contribution' ? userName(linked.userId) : undefined;
   const paidWithLoan = isExpense && linked?.type === 'loan' ? linked.lenderName : undefined;
+  const repaymentPayer = t.type === 'loan_repayment' && !t.forgiven && linked?.type === 'contribution' ? userName(linked.userId) : undefined;
   const title = t.type === 'expense' ? 'Detalle del gasto'
     : t.type === 'loan' ? 'Detalle del préstamo'
     : t.type === 'loan_repayment' ? (t.forgiven ? 'Saldo perdonado' : 'Detalle de la devolución')
@@ -68,6 +69,7 @@ export default function TransactionDetail({
     ...(t.type === 'contribution' ? [{ label: 'Aportado por', value: userName(t.userId) ?? (t.description || '—') }] : []),
     ...(t.type === 'loan' ? [{ label: 'Prestó', value: t.lenderName ?? '—' }] : []),
     ...(t.type === 'loan_repayment' ? [{ label: t.forgiven ? 'Perdonó' : 'Se devolvió a', value: t.lenderName ?? '—' }] : []),
+    ...(repaymentPayer ? [{ label: 'La pagó (de su bolsillo)', value: repaymentPayer }] : []),
     ...(t.type === 'loan' && t.dueDate ? [{ label: 'Devolver antes de', value: format(t.dueDate, 'd MMM yyyy', { locale: es }) }] : []),
     ...(t.type === 'loan' && linked?.type === 'expense' ? [{ label: 'Pagó el gasto', value: linked.description }] : []),
     ...(isExpense ? [{ label: 'Proyecto', value: t.project }] : []),
@@ -118,6 +120,7 @@ export default function TransactionDetail({
                 <p className="text-xs text-indigo-700 mt-1">
                   {t.type === 'loan' ? 'Deuda del grupo: no es aporte de nadie.'
                     : t.forgiven ? 'No salió de la caja: el saldo pasó a ser aporte de quien prestó.'
+                    : repaymentPayer ? `No salió de la caja: la pagó ${repaymentPayer} y quedó como aporte suyo.`
                     : 'Salió de la caja: no es gasto de la obra.'}
                 </p>
               )}

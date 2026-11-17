@@ -26,6 +26,39 @@ export const LOANS_PROJECT_LABEL = 'Préstamos';
 const describe = (input: Pick<LoanInput, 'type' | 'lenderName'>) =>
   input.type === 'loan' ? buildLoanDescription(input.lenderName) : `Devolución a ${input.lenderName}`;
 
+const pocketRepaymentContribution = (lenderName: string) => `Pagó la devolución a ${lenderName}`;
+
+/**
+ * Un integrante le devuelve la plata a quien prestó, de su propio bolsillo:
+ * se guarda la devolución junto con un aporte suyo por el mismo monto.
+ * La caja no cambia (sale la devolución, entra el aporte) y la deuda baja.
+ */
+export const createPocketRepayment = (input: LoanInput, payer: Actor, actor: Actor): Promise<string> => {
+  const base = {
+    amount: input.amount, projectId: null, categoryId: null, categoryName: 'N/A',
+    registeredBy: actor.id, registeredByName: actor.name, date: input.date,
+    notes: input.notes || undefined,
+  };
+  return addDirectPayment(
+    {
+      ...base,
+      type: 'loan_repayment',
+      project: LOANS_PROJECT_LABEL,
+      userId: actor.id,
+      description: describe(input),
+      lenderName: input.lenderName,
+      lenderUserId: input.lenderUserId,
+    },
+    {
+      ...base,
+      type: 'contribution',
+      project: 'Aporte',
+      userId: payer.id,
+      description: pocketRepaymentContribution(input.lenderName),
+    }
+  );
+};
+
 // Préstamo recibido o devolución, sin relación con un gasto
 export const createLoanMovement = (input: LoanInput, actor: Actor): Promise<string> =>
   addTransaction({
@@ -58,6 +91,15 @@ export const updateLoanMovement = async (before: Transaction, input: LoanInput, 
     lenderUserId: input.lenderUserId,
     dueDate: input.type === 'loan' && input.dueDate ? input.dueDate : deleteField(),
   });
+  // Devolución pagada de bolsillo: el aporte vinculado cambia con ella
+  if (before.type === 'loan_repayment' && before.linkedTransactionId && !before.forgiven) {
+    batch.update(doc(db, 'transactions', before.linkedTransactionId), {
+      amount: input.amount,
+      date: input.date,
+      description: pocketRepaymentContribution(input.lenderName),
+      notes: input.notes || deleteField(),
+    });
+  }
   const changes = diffTransaction(before, {
     amount: input.amount, description, date: input.date, notes: input.notes, project: before.project,
     categoryName: before.categoryName, userId: before.userId,

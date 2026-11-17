@@ -249,7 +249,9 @@ export default function ContributionForm({ onClose, transactionToEdit, duplicate
                 {collaborator ? (
                   'Solo un miembro puede cambiar o eliminar un aporte ya registrado.'
                 ) : (
-                  linkedExpense?.type === 'loan_repayment'
+                  linkedExpense?.type === 'loan_repayment' && !linkedExpense.forgiven
+                    ? <>Es un <strong>pago de bolsillo</strong>: pagó la devolución a <strong>{linkedExpense.lenderName}</strong>. Para cambiarlo o eliminarlo, abre la devolución en Finanzas → Préstamos.</>
+                    : linkedExpense?.type === 'loan_repayment'
                     ? <>Este aporte viene de un préstamo perdonado. Para deshacerlo, abre el préstamo en Finanzas → Préstamos.</>
                     : <>Es un <strong>pago de bolsillo</strong>: viene del gasto <strong>{linkedExpense?.description ?? 'vinculado'}</strong>. Para cambiarlo o eliminarlo, abre ese gasto en Movimientos.</>
                 )}
