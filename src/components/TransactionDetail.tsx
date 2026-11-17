@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, Pencil, Copy, History, ArrowLeft, ArrowDownCircle, Wallet, ChevronRight, HandCoins, Undo2 } from 'lucide-react';
+import { X, Pencil, Copy, History, ArrowLeft, ArrowDownCircle, Wallet, ChevronRight, HandCoins, Undo2, ExternalLink, Link2 } from 'lucide-react';
 import { cashEffect } from '../lib/loans';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -48,6 +48,12 @@ export default function TransactionDetail({
   const linked = t.linkedTransactionId ? transactions.find((x) => x.id === t.linkedTransactionId) : undefined;
   const directPayer = isExpense && linked?.type === 'contribution' ? userName(linked.userId) : undefined;
   const paidWithLoan = isExpense && linked?.type === 'loan' ? linked.lenderName : undefined;
+  // Aporte que viene de otro movimiento (gasto de bolsillo, devolución de bolsillo o préstamo
+  // perdonado): se cambia o elimina desde ese movimiento, que es lo que abre "Editar"
+  const linkedSource = t.type === 'contribution' && (linked?.type === 'expense' || linked?.type === 'loan_repayment') ? linked : undefined;
+  const editLabel = !linkedSource ? 'Editar'
+    : linkedSource.type === 'expense' ? 'Abrir el gasto vinculado'
+    : linkedSource.forgiven ? 'Abrir el préstamo' : 'Abrir la devolución';
   const repaymentPayer = t.type === 'loan_repayment' && !t.forgiven && linked?.type === 'contribution' ? userName(linked.userId) : undefined;
   const title = t.type === 'expense' ? 'Detalle del gasto'
     : t.type === 'loan' ? 'Detalle del préstamo'
@@ -127,6 +133,30 @@ export default function TransactionDetail({
               <p className="text-base font-semibold text-gray-800 mt-1 break-words">{t.description}</p>
             </div>
 
+            {linkedSource && (
+              <div className="text-xs text-blue-800 bg-blue-50/70 border border-blue-100 rounded-xl p-3 leading-relaxed flex gap-2.5">
+                <Link2 className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+                {linkedSource.type === 'expense' ? (
+                  <p>
+                    Es un <strong>pago de bolsillo</strong>: viene del gasto <strong>{linkedSource.description}</strong>
+                    {' '}({formatCurrency(linkedSource.amount)}, {format(linkedSource.date, 'd MMM yyyy', { locale: es })}).
+                    Para cambiarlo o eliminarlo, abre ese gasto: lo que cambies ahí se aplica también a este aporte.
+                  </p>
+                ) : linkedSource.forgiven ? (
+                  <p>
+                    Este aporte viene de un <strong>préstamo perdonado</strong>{linkedSource.lenderName ? <> por <strong>{linkedSource.lenderName}</strong></> : null}.
+                    Para deshacerlo, abre el préstamo.
+                  </p>
+                ) : (
+                  <p>
+                    Es un <strong>pago de bolsillo</strong>: pagó la devolución a <strong>{linkedSource.lenderName}</strong>
+                    {' '}({format(linkedSource.date, 'd MMM yyyy', { locale: es })}).
+                    Para cambiarlo o eliminarlo, abre esa devolución.
+                  </p>
+                )}
+              </div>
+            )}
+
             <dl className="divide-y divide-gray-100 border-y border-gray-100 text-sm">
               {rows.map((row) => (
                 <div key={row.label} className="flex justify-between gap-4 py-2.5">
@@ -153,7 +183,7 @@ export default function TransactionDetail({
                 disabled={!!editHint}
                 className="w-full min-h-[52px] py-3.5 bg-blue-600 text-white rounded-xl font-bold shadow-lg shadow-blue-200 active:scale-[0.98] transition-all disabled:opacity-40 disabled:shadow-none flex items-center justify-center gap-2"
               >
-                <Pencil className="w-5 h-5" /> Editar
+                {linkedSource ? <ExternalLink className="w-5 h-5" /> : <Pencil className="w-5 h-5" />} {editLabel}
               </button>
               {editHint && <p className="text-xs text-gray-500 text-center">{editHint}</p>}
 
