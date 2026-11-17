@@ -32,6 +32,7 @@ export default function NotificationPanel({ isOpen, onClose }: NotificationPanel
     switch (type) {
       case 'contribution_created': return '💰';
       case 'expense_created': return '📤';
+      case 'loan_created': return '🤝';
       case 'transaction_edited': return '✏️';
       case 'transaction_deleted': return '🗑️';
       default: return '📬';

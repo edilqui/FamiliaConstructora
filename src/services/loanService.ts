@@ -1,0 +1,115 @@
+import { deleteField, doc, writeBatch } from 'firebase/firestore';
+import { db } from '../config/firebase';
+import { addAuditEntry } from './auditService';
+import { addDirectPayment, addTransaction } from './transactionService';
+import { diffTransaction } from '../lib/audit';
+import { buildLoanDescription } from '../lib/loans';
+import type { Transaction } from '../types';
+
+interface Actor {
+  id: string;
+  name: string;
+}
+
+export interface LoanInput {
+  type: 'loan' | 'loan_repayment';
+  amount: number;
+  lenderName: string;
+  lenderUserId: string | null;
+  date: Date;
+  dueDate: Date | null; // Solo préstamos
+  notes: string;
+}
+
+export const LOANS_PROJECT_LABEL = 'Préstamos';
+
+const describe = (input: Pick<LoanInput, 'type' | 'lenderName'>) =>
+  input.type === 'loan' ? buildLoanDescription(input.lenderName) : `Devolución a ${input.lenderName}`;
+
+// Préstamo recibido o devolución, sin relación con un gasto
+export const createLoanMovement = (input: LoanInput, actor: Actor): Promise<string> =>
+  addTransaction({
+    amount: input.amount,
+    project: LOANS_PROJECT_LABEL,
+    type: input.type,
+    projectId: null,
+    categoryId: null,
+    categoryName: 'N/A',
+    userId: actor.id,
+    registeredBy: actor.id,
+    registeredByName: actor.name,
+    description: describe(input),
+    notes: input.notes || undefined,
+    date: input.date,
+    lenderName: input.lenderName,
+    lenderUserId: input.lenderUserId,
+    dueDate: input.type === 'loan' ? input.dueDate : null,
+  });
+
+export const updateLoanMovement = async (before: Transaction, input: LoanInput, actor: Actor): Promise<void> => {
+  const description = describe(input);
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'transactions', before.id), {
+    amount: input.amount,
+    date: input.date,
+    description,
+    notes: input.notes || deleteField(),
+    lenderName: input.lenderName,
+    lenderUserId: input.lenderUserId,
+    dueDate: input.type === 'loan' && input.dueDate ? input.dueDate : deleteField(),
+  });
+  const changes = diffTransaction(before, {
+    amount: input.amount, description, date: input.date, notes: input.notes, project: before.project,
+    categoryName: before.categoryName, userId: before.userId,
+  });
+  if (changes.length > 0) {
+    addAuditEntry(batch, {
+      action: 'update',
+      entityType: 'transaction',
+      entityId: before.id,
+      summary: description,
+      transactionType: before.type,
+      amount: input.amount,
+      changes,
+      actorId: actor.id,
+      actorName: actor.name,
+    });
+  }
+  await batch.commit();
+};
+
+/**
+ * "No me devuelvan": lo pendiente deja de ser deuda y pasa a ser aporte de quien prestó.
+ * Se guarda una devolución que no sale de la caja junto con un aporte por el mismo monto
+ * (la caja no cambia). Si quien prestó no usa la app, el aporte queda como donación.
+ */
+export const forgiveLoanBalance = (
+  lender: { name: string; userId: string | null },
+  amount: number,
+  actor: Actor
+): Promise<string> => {
+  const date = new Date();
+  const base = {
+    amount, projectId: null, categoryId: null, categoryName: 'N/A',
+    registeredBy: actor.id, registeredByName: actor.name, date,
+  };
+  return addDirectPayment(
+    {
+      ...base,
+      type: 'loan_repayment',
+      project: LOANS_PROJECT_LABEL,
+      userId: actor.id,
+      description: `Saldo perdonado por ${lender.name}`,
+      lenderName: lender.name,
+      lenderUserId: lender.userId,
+      forgiven: true,
+    },
+    {
+      ...base,
+      type: 'contribution',
+      project: 'Aporte',
+      userId: lender.userId ?? '',
+      description: lender.userId ? `Préstamo perdonado por ${lender.name}` : `Donación de ${lender.name} (préstamo perdonado)`,
+    }
+  );
+};

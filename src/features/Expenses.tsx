@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import {
   Search, Filter, Plus, Minus, ArrowUpCircle, ArrowDownCircle,
   Trash2, Wallet, ArrowLeft, MoreVertical, Check, Tag, HardHat, X,
-  Download, Paperclip, Loader2,
+  Download, Paperclip, Loader2, HandCoins, Undo2,
 } from 'lucide-react';
 import { buildTransactionsCsv, downloadCsv } from '../lib/exportCsv';
 import { cn, formatCurrency } from '../lib/utils';
@@ -23,6 +23,8 @@ import TransactionDetail from '../components/TransactionDetail';
 import { runAfterModalClosed } from '../hooks/useModalHistory';
 import type { Transaction } from '../types';
 import { bulkUpdateTransactions, bulkClearActivityFromTransactions } from '../services/transactionService';
+import { cashEffect, isLoanType } from '../lib/loans';
+import LoanForm from '../components/LoanForm';
 
 export default function Expenses() {
   const { transactions, users, projects, categories, totalContributions, totalExpenses, totalInBox, loading } = useDashboardData();
@@ -37,7 +39,15 @@ export default function Expenses() {
 
   const collaborator = user?.role === 'collaborator';
 
+  // Préstamos y devoluciones se editan en su propio formulario
+  const [loanForm, setLoanForm] = useState<{ type: 'loan' | 'loan_repayment'; editing?: Transaction; duplicateFrom?: Transaction } | null>(null);
+
   const handleEditTransaction = (transaction: typeof transactions[0]) => {
+    if (isLoanType(transaction.type)) {
+      if (collaborator) { toast('Solo un miembro puede cambiar los préstamos', { type: 'info' }); return; }
+      setLoanForm({ type: transaction.type as 'loan' | 'loan_repayment', editing: transaction });
+      return;
+    }
     if (collaborator && transaction.type === 'expense') {
       toast('Solo un miembro puede modificar los gastos', { type: 'info' });
       return;
@@ -51,21 +61,26 @@ export default function Expenses() {
 
   // ── Detalle (resumen antes de editar) y duplicar ───────────────────────────
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [duplicateSource, setDuplicateSource] = useState<{ transaction: Transaction; paymentSource: string } | undefined>(undefined);
+  const [duplicateSource, setDuplicateSource] = useState<{ transaction: Transaction; paymentSource: string; lender?: string } | undefined>(undefined);
   // Se busca por id para reflejar ediciones y cerrarse si el movimiento se elimina
   const detailTransaction = transactions.find((t) => t.id === detailId);
-  // Un aporte de pago directo se gestiona desde su gasto
-  const linkedExpenseOf = (t: Transaction) =>
-    t.type === 'contribution' && t.linkedTransactionId
-      ? transactions.find((x) => x.id === t.linkedTransactionId && x.type === 'expense')
-      : undefined;
+  // Un aporte de bolsillo o el préstamo con que se pagó un gasto se gestionan desde el gasto;
+  // el aporte de un préstamo perdonado, desde esa devolución
+  const linkedExpenseOf = (t: Transaction) => {
+    if (!t.linkedTransactionId || t.type === 'expense' || t.type === 'loan_repayment') return undefined;
+    return transactions.find((x) => x.id === t.linkedTransactionId && (x.type === 'expense' || x.type === 'loan_repayment'));
+  };
 
   const detailEditTarget = detailTransaction && (linkedExpenseOf(detailTransaction) ?? detailTransaction);
   const detailEditHint = !detailEditTarget ? undefined
-    : collaborator ? (detailEditTarget.type === 'expense' ? 'Solo un miembro puede modificar los gastos' : 'Solo un miembro puede cambiar un aporte ya registrado')
+    : collaborator ? (detailEditTarget.type === 'expense' ? 'Solo un miembro puede modificar los gastos'
+      : isLoanType(detailEditTarget.type) ? 'Solo un miembro puede cambiar los préstamos'
+      : 'Solo un miembro puede cambiar un aporte ya registrado')
     : undefined;
   const detailDuplicateHint = !detailEditTarget ? undefined
     : collaborator && detailEditTarget.type === 'expense' ? 'Solo un miembro puede registrar gastos'
+    : collaborator && isLoanType(detailEditTarget.type) ? 'Solo un miembro puede registrar préstamos'
+    : detailEditTarget.forgiven ? 'Un saldo perdonado no se duplica'
     : undefined;
 
   const handleDetailEdit = () => {
@@ -74,12 +89,19 @@ export default function Expenses() {
 
   const handleDetailDuplicate = () => {
     if (!detailTransaction || !detailEditTarget) return;
-    // Pago directo: se duplica el gasto y quien pagó de su bolsillo
-    const payer = detailEditTarget.linkedTransactionId
-      ? transactions.find((x) => x.id === detailEditTarget.linkedTransactionId)?.userId
-      : undefined;
-    const copy = { transaction: detailEditTarget, paymentSource: payer ?? 'caja' };
+    const target = detailEditTarget;
     setDetailId(null);
+    if (isLoanType(target.type)) {
+      runAfterModalClosed(() => setLoanForm({ type: target.type as 'loan' | 'loan_repayment', duplicateFrom: target }));
+      return;
+    }
+    // Pago directo o con préstamo: se duplica el gasto con la misma forma de pago
+    const linked = target.linkedTransactionId ? transactions.find((x) => x.id === target.linkedTransactionId) : undefined;
+    const copy = {
+      transaction: target,
+      paymentSource: linked?.type === 'loan' ? 'loan' : linked?.userId ?? 'caja',
+      lender: linked?.type === 'loan' ? linked.lenderName : undefined,
+    };
     runAfterModalClosed(() => {
       setTransactionToEdit(undefined);
       setDuplicateSource(copy);
@@ -90,7 +112,7 @@ export default function Expenses() {
 
   // ── Filtros ─────────────────────────────────────────────────────────────────
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterType, setFilterType] = useState<'all' | 'contribution' | 'expense'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'contribution' | 'expense' | 'loans'>('all');
   const [filterProject, setFilterProject] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterDateFrom, setFilterDateFrom] = useState('');
@@ -220,7 +242,7 @@ export default function Expenses() {
     const map = new Map<string, number>();
     let balance = 0;
     for (const t of sorted) {
-      balance += t.type === 'contribution' ? t.amount : -t.amount;
+      balance += cashEffect(t);
       map.set(t.id, balance);
     }
     return map;
@@ -229,7 +251,8 @@ export default function Expenses() {
   // ── Computed ────────────────────────────────────────────────────────────────
   const filteredTransactions = useMemo(() => {
     let filtered = [...transactions];
-    if (filterType !== 'all') filtered = filtered.filter(t => t.type === filterType);
+    if (filterType === 'loans') filtered = filtered.filter(t => isLoanType(t.type));
+    else if (filterType !== 'all') filtered = filtered.filter(t => t.type === filterType);
     if (filterProject !== 'all') filtered = filtered.filter(t => t.projectId === filterProject);
     if (filterCategory !== 'all') filtered = filtered.filter(t => t.categoryId === filterCategory);
     if (filterDateFrom) {
@@ -461,8 +484,7 @@ export default function Expenses() {
                         {format(headerDate, "EEEE, d 'de' MMMM", { locale: es })}
                       </h3>
                       {(() => {
-                        const net = groupItems.reduce((sum, t) =>
-                          t.type === 'contribution' ? sum + t.amount : sum - t.amount, 0);
+                        const net = groupItems.reduce((sum, t) => sum + cashEffect(t), 0);
                         return (
                           <span className={cn(
                             'text-xs font-bold tabular-nums',
@@ -486,6 +508,7 @@ export default function Expenses() {
                       <div className="divide-y divide-gray-50">
                         {groupItems.map(t => {
                           const isExpense = t.type === 'expense';
+                          const isLoan = isLoanType(t.type);
                           const isSelected = selectedIds.has(t.id);
                           return (
                             <button
@@ -508,11 +531,14 @@ export default function Expenses() {
                                 'w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 transition-all',
                                 isSelectionMode
                                   ? isSelected ? 'bg-blue-500' : 'bg-white border-2 border-gray-300'
-                                  : isExpense ? 'bg-red-50 text-red-500' : 'bg-emerald-50 text-emerald-500',
+                                  : isExpense ? 'bg-red-50 text-red-500' : isLoan ? 'bg-indigo-50 text-indigo-500' : 'bg-emerald-50 text-emerald-500',
                               )}>
                                 {isSelectionMode
                                   ? isSelected && <Check className="w-5 h-5 text-white" />
-                                  : isExpense ? <ArrowDownCircle className="w-5 h-5" /> : <Wallet className="w-5 h-5" />}
+                                  : isExpense ? <ArrowDownCircle className="w-5 h-5" />
+                                  : t.type === 'loan' ? <HandCoins className="w-5 h-5" />
+                                  : t.type === 'loan_repayment' ? <Undo2 className="w-5 h-5" />
+                                  : <Wallet className="w-5 h-5" />}
                               </div>
 
                               {/* Descripción */}
@@ -547,8 +573,8 @@ export default function Expenses() {
 
                               {/* Monto + saldo en caja tras el movimiento */}
                               <div className="text-right flex-shrink-0">
-                                <p className={cn('text-sm lg:text-base font-bold tabular-nums', isExpense ? 'text-gray-900' : 'text-emerald-600')}>
-                                  {isExpense ? '-' : '+'}{formatCurrency(t.amount || 0)}
+                                <p className={cn('text-sm lg:text-base font-bold tabular-nums', isLoan ? 'text-indigo-700' : isExpense ? 'text-gray-900' : 'text-emerald-600')}>
+                                  {cashEffect(t) < 0 ? '-' : '+'}{formatCurrency(t.amount || 0)}
                                 </p>
                                 {(() => {
                                   const boxAfter = runningBalanceById.get(t.id);
@@ -586,6 +612,12 @@ export default function Expenses() {
                 <div className="w-10 h-10 rounded-full bg-emerald-500 text-white shadow-lg flex items-center justify-center hover:bg-emerald-600 transition-colors"><Plus className="w-6 h-6" /></div>
               </button>
               {!collaborator && (
+                <button onClick={() => { setLoanForm({ type: 'loan' }); setIsFabOpen(false); }} className="flex items-center gap-3 pr-1">
+                  <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Préstamo recibido</span>
+                  <div className="w-10 h-10 rounded-full bg-indigo-500 text-white shadow-lg flex items-center justify-center hover:bg-indigo-600 transition-colors"><HandCoins className="w-5 h-5" /></div>
+                </button>
+              )}
+              {!collaborator && (
                 <button onClick={() => { setShowExpenseForm(true); setIsFabOpen(false); }} className="flex items-center gap-3 pr-1">
                   <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Registrar Gasto</span>
                   <div className="w-10 h-10 rounded-full bg-red-500 text-white shadow-lg flex items-center justify-center hover:bg-red-600 transition-colors"><Minus className="w-6 h-6" /></div>
@@ -612,13 +644,14 @@ export default function Expenses() {
                     <option value="all">Todos los tipos</option>
                     <option value="contribution">Solo Aportes</option>
                     <option value="expense">Solo Gastos</option>
+                    <option value="loans">Préstamos y devoluciones</option>
                   </select>
                   <select value={filterProject} onChange={e => setFilterProject(e.target.value)} className="bg-gray-50 text-sm border border-gray-200 rounded-lg px-2 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
                     <option value="all">Todos los proy.</option>
                     {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                 </div>
-                {filterType !== 'contribution' && (
+                {(filterType === 'all' || filterType === 'expense') && (
                   <select value={filterCategory} onChange={e => setFilterCategory(e.target.value)} className="w-full bg-gray-50 text-sm border border-gray-200 rounded-lg px-2 py-2 mb-2 focus:ring-2 focus:ring-blue-500 outline-none">
                     <option value="all">Todas las categorías</option>
                     {groupedCategories.map((group, idx) =>
@@ -845,6 +878,15 @@ export default function Expenses() {
           transactionToEdit={transactionToEdit?.type === 'expense' ? transactionToEdit : undefined}
           duplicateFrom={duplicateSource?.transaction.type === 'expense' ? duplicateSource.transaction : undefined}
           duplicatePaymentSource={duplicateSource?.paymentSource}
+          duplicateLender={duplicateSource?.lender}
+        />
+      )}
+      {loanForm && (
+        <LoanForm
+          type={loanForm.type}
+          editing={loanForm.editing}
+          duplicateFrom={loanForm.duplicateFrom}
+          onClose={() => setLoanForm(null)}
         />
       )}
     </div>

@@ -5,6 +5,7 @@ import { createNotification } from './notificationService';
 import { deleteReceipt } from './receiptService';
 import { addAuditEntry } from './auditService';
 import { diffTransaction } from '../lib/audit';
+import { isLoanType } from '../lib/loans';
 
 interface Actor {
   id: string;
@@ -30,7 +31,20 @@ interface AddTransactionParams {
   activityName?: string | null;
   stageId?: string | null;
   stageName?: string | null;
+  lenderName?: string;
+  lenderUserId?: string | null;
+  dueDate?: Date | null;
+  forgiven?: boolean;
 }
+
+// Texto de avisos según el tipo de movimiento
+const NOTIFY_TEXT: Record<TransactionType, { created: string; edited: string }> = {
+  contribution: { created: 'registró un aporte', edited: 'editó un aporte' },
+  expense: { created: 'registró un gasto', edited: 'editó un gasto' },
+  loan: { created: 'registró un préstamo', edited: 'editó un préstamo' },
+  loan_repayment: { created: 'registró una devolución de préstamo', edited: 'editó una devolución de préstamo' },
+};
+const NOTIFY_TYPE = { contribution: 'contribution_created', expense: 'expense_created', loan: 'loan_created', loan_repayment: 'loan_created' } as const;
 
 const buildTransactionData = (params: AddTransactionParams) => {
   const { amount, project, type, projectId, categoryId, categoryName, userId, registeredBy, description, notes, quantity, unitPrice, date, activityId, activityName, stageId, stageName } = params;
@@ -66,12 +80,19 @@ const buildTransactionData = (params: AddTransactionParams) => {
     data.stageId = stageId ?? null;
     data.stageName = stageName ?? null;
   }
+  if (params.lenderName) {
+    data.lenderName = params.lenderName;
+    data.lenderUserId = params.lenderUserId ?? null;
+  }
+  if (params.dueDate) data.dueDate = params.dueDate;
+  if (params.forgiven) data.forgiven = true;
 
   return data;
 };
 
-// Pago directo: el aporte y el gasto se guardan juntos y vinculados, o no se
-// guarda ninguno. Devuelve el id del gasto (necesario para asociarle un recibo).
+// Dos movimientos que van juntos (gasto + aporte de bolsillo, gasto + préstamo,
+// devolución perdonada + aporte): se guardan vinculados, o no se guarda ninguno.
+// Devuelve el id del primero (necesario para asociarle un recibo).
 export const addDirectPayment = async (
   expense: AddTransactionParams,
   contribution: AddTransactionParams
@@ -88,9 +109,11 @@ export const addDirectPayment = async (
     entityType: 'transaction',
     entityId: expenseRef.id,
     summary: expense.description,
-    transactionType: 'expense',
+    transactionType: expense.type,
     amount: expense.amount,
-    changes: [{ field: 'payerId', from: null, to: contribution.userId }],
+    changes: contribution.type === 'loan'
+      ? [{ field: 'lenderName', from: null, to: contribution.lenderName ?? null }]
+      : [{ field: 'payerId', from: null, to: contribution.userId }],
     actorId: expense.registeredBy,
     actorName: expense.registeredByName,
   });
@@ -99,8 +122,8 @@ export const addDirectPayment = async (
   // Notificación secundaria: un solo aviso por el pago, no uno por cada documento
   try {
     await createNotification({
-      type: 'expense_created',
-      message: `${expense.registeredByName} registró un gasto en ${expense.project}`,
+      type: NOTIFY_TYPE[expense.type],
+      message: `${expense.registeredByName} ${NOTIFY_TEXT[expense.type].created}${isLoanType(expense.type) ? '' : ` en ${expense.project}`}`,
       createdBy: expense.registeredBy,
       createdByName: expense.registeredByName,
       transactionId: expenseRef.id,
@@ -139,9 +162,9 @@ export const addTransaction = async (params: AddTransactionParams): Promise<stri
     // La notificación es secundaria: si falla, la transacción YA se guardó y no
     // debe reportarse como error (el usuario reintentaría y duplicaría el movimiento).
     try {
-      const notificationType = type === 'contribution' ? 'contribution_created' : 'expense_created';
-      const actionText = type === 'contribution' ? 'registró un aporte' : 'registró un gasto';
-      const message = `${registeredByName} ${actionText} en ${project}`;
+      const notificationType = NOTIFY_TYPE[type];
+      const actionText = NOTIFY_TEXT[type].created;
+      const message = `${registeredByName} ${actionText}${isLoanType(type) ? '' : ` en ${project}`}`;
 
       await createNotification({
         type: notificationType,
@@ -280,7 +303,7 @@ export const updateTransaction = async (params: UpdateTransactionParams): Promis
 
     // Notificación secundaria: no debe convertir una edición exitosa en "error"
     try {
-      const actionText = type === 'contribution' ? 'editó un aporte' : 'editó un gasto';
+      const actionText = NOTIFY_TEXT[type].edited;
       const message = `${updatedByName} ${actionText} en ${project}`;
 
       await createNotification({

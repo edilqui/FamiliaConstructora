@@ -17,6 +17,7 @@ import UserApprovalManager from './features/UserApprovalManager';
 import BackupManager from './features/BackupManager';
 import AuditLog from './features/AuditLog';
 import Payables from './features/Payables';
+import Loans from './features/Loans';
 import BrassBirmingham from './features/BrassBirmingham';
 import BrassHistory from './features/BrassHistory';
 import ConstructionManager from './features/ConstructionManager';
@@ -193,6 +194,16 @@ function App() {
                 <UserApprovalManager />
               </Layout>
             </MemberRoute>
+          }
+        />
+        <Route
+          path="/finanzas/prestamos"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <Loans />
+              </Layout>
+            </ProtectedRoute>
           }
         />
         <Route

@@ -16,6 +16,7 @@ import CommitmentCard from '../components/CommitmentCard';
 import { useAuthStore } from '../store/useAuthStore';
 import { format, endOfMonth, startOfMonth, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { cashEffect } from '../lib/loans';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -336,12 +337,14 @@ export default function Dashboard() {
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 divide-y divide-gray-50 overflow-hidden">
               {recentTransactions.map(t => {
                 const isExpense = t.type === 'expense';
+                const isLoan = t.type === 'loan' || t.type === 'loan_repayment';
+                const isOut = cashEffect(t) < 0;
                 return (
                   <div key={t.id} className="px-4 py-3 flex items-center gap-3">
-                    <div className={cn('w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0', isExpense ? 'bg-red-50' : 'bg-emerald-50')}>
-                      {isExpense
-                        ? <Minus className="w-4 h-4 text-red-500" />
-                        : <Plus className="w-4 h-4 text-emerald-500" />}
+                    <div className={cn('w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0', isLoan ? 'bg-indigo-50' : isExpense ? 'bg-red-50' : 'bg-emerald-50')}>
+                      {isOut
+                        ? <Minus className={cn('w-4 h-4', isLoan ? 'text-indigo-500' : 'text-red-500')} />
+                        : <Plus className={cn('w-4 h-4', isLoan ? 'text-indigo-500' : 'text-emerald-500')} />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-900 truncate">{t.description}</p>
@@ -356,8 +359,8 @@ export default function Dashboard() {
                       )}
                     </div>
                     <div className="text-right flex-shrink-0">
-                      <span className={cn('text-sm font-bold', isExpense ? 'text-gray-900' : 'text-emerald-600')}>
-                        {isExpense ? '-' : '+'}{formatCurrency(t.amount)}
+                      <span className={cn('text-sm font-bold', isLoan ? 'text-indigo-700' : isExpense ? 'text-gray-900' : 'text-emerald-600')}>
+                        {isOut ? '-' : '+'}{formatCurrency(t.amount)}
                       </span>
                       {t.activityName && (
                         <p className="text-xs text-gray-400">{format(t.date, "dd MMM", { locale: es })}</p>

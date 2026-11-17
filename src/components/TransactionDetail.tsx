@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { X, Pencil, Copy, History, ArrowLeft, ArrowDownCircle, Wallet, ChevronRight } from 'lucide-react';
+import { X, Pencil, Copy, History, ArrowLeft, ArrowDownCircle, Wallet, ChevronRight, HandCoins, Undo2 } from 'lucide-react';
+import { cashEffect } from '../lib/loans';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { getReceipt } from '../services/receiptService';
@@ -41,9 +42,16 @@ export default function TransactionDetail({
   }, [t.id, t.hasReceipt]);
 
   const isExpense = t.type === 'expense';
+  const isLoan = t.type === 'loan' || t.type === 'loan_repayment';
+  const sign = cashEffect(t) < 0 ? '-' : '+';
   const userName = (id?: string) => users.find((u) => u.id === id)?.name;
   const linked = t.linkedTransactionId ? transactions.find((x) => x.id === t.linkedTransactionId) : undefined;
-  const directPayer = isExpense ? userName(linked?.userId) : undefined;
+  const directPayer = isExpense && linked?.type === 'contribution' ? userName(linked.userId) : undefined;
+  const paidWithLoan = isExpense && linked?.type === 'loan' ? linked.lenderName : undefined;
+  const title = t.type === 'expense' ? 'Detalle del gasto'
+    : t.type === 'loan' ? 'Detalle del préstamo'
+    : t.type === 'loan_repayment' ? (t.forgiven ? 'Saldo perdonado' : 'Detalle de la devolución')
+    : 'Detalle del aporte';
 
   // Movimientos relacionados: mismo tipo y mismo nombre
   const similar = useMemo(() => {
@@ -57,11 +65,17 @@ export default function TransactionDetail({
 
   const rows: { label: string; value: string }[] = [
     { label: 'Fecha', value: format(t.date, "EEEE d MMM yyyy • HH:mm", { locale: es }) },
-    ...(isExpense ? [{ label: 'Proyecto', value: t.project }] : [{ label: 'Aportado por', value: userName(t.userId) ?? '—' }]),
+    ...(t.type === 'contribution' ? [{ label: 'Aportado por', value: userName(t.userId) ?? (t.description || '—') }] : []),
+    ...(t.type === 'loan' ? [{ label: 'Prestó', value: t.lenderName ?? '—' }] : []),
+    ...(t.type === 'loan_repayment' ? [{ label: t.forgiven ? 'Perdonó' : 'Se devolvió a', value: t.lenderName ?? '—' }] : []),
+    ...(t.type === 'loan' && t.dueDate ? [{ label: 'Devolver antes de', value: format(t.dueDate, 'd MMM yyyy', { locale: es }) }] : []),
+    ...(t.type === 'loan' && linked?.type === 'expense' ? [{ label: 'Pagó el gasto', value: linked.description }] : []),
+    ...(isExpense ? [{ label: 'Proyecto', value: t.project }] : []),
     ...(isExpense && t.categoryName && t.categoryName !== 'N/A' ? [{ label: 'Categoría', value: t.categoryName }] : []),
     ...(t.activityName ? [{ label: 'Actividad', value: t.stageName ? `${t.stageName} › ${t.activityName}` : t.activityName }] : []),
     ...(t.quantity && t.unitPrice ? [{ label: 'Detalle', value: `${t.quantity} × ${formatCurrency(t.unitPrice)}` }] : []),
     ...(directPayer ? [{ label: 'Pagado por', value: `${directPayer} (de su bolsillo)` }] : []),
+    ...(paidWithLoan ? [{ label: 'Pagado con', value: `Préstamo de ${paidWithLoan}` }] : []),
     ...(boxAfter !== undefined ? [{ label: 'Caja después', value: formatCurrency(boxAfter) }] : []),
     ...(userName(t.registeredBy) ? [{ label: 'Registrado por', value: userName(t.registeredBy)! }] : []),
   ];
@@ -79,12 +93,15 @@ export default function TransactionDetail({
               <ArrowLeft className="w-5 h-5 text-gray-600" />
             </button>
           ) : (
-            <div className={cn('p-2 rounded-full', isExpense ? 'bg-red-50 text-red-500' : 'bg-emerald-100 text-emerald-600')}>
-              {isExpense ? <ArrowDownCircle className="w-5 h-5" /> : <Wallet className="w-5 h-5" />}
+            <div className={cn('p-2 rounded-full', isExpense ? 'bg-red-50 text-red-500' : isLoan ? 'bg-indigo-50 text-indigo-600' : 'bg-emerald-100 text-emerald-600')}>
+              {isExpense ? <ArrowDownCircle className="w-5 h-5" />
+                : t.type === 'loan' ? <HandCoins className="w-5 h-5" />
+                : t.type === 'loan_repayment' ? <Undo2 className="w-5 h-5" />
+                : <Wallet className="w-5 h-5" />}
             </div>
           )}
           <h2 className="flex-1 min-w-0 text-lg font-bold text-gray-900 truncate">
-            {view === 'similar' ? 'Movimientos similares' : isExpense ? 'Detalle del gasto' : 'Detalle del aporte'}
+            {view === 'similar' ? 'Movimientos similares' : title}
           </h2>
           <button onClick={onClose} aria-label="Cerrar detalle" className="p-2.5 bg-gray-100 hover:bg-gray-200 rounded-full transition-colors">
             <X className="w-5 h-5 text-gray-600" />
@@ -94,9 +111,16 @@ export default function TransactionDetail({
         {view === 'summary' ? (
           <div className="p-5 space-y-5 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]">
             <div>
-              <p className={cn('text-3xl font-bold tabular-nums', isExpense ? 'text-gray-900' : 'text-emerald-600')}>
-                {isExpense ? '-' : '+'}{formatCurrency(t.amount)}
+              <p className={cn('text-3xl font-bold tabular-nums', isLoan ? 'text-indigo-700' : isExpense ? 'text-gray-900' : 'text-emerald-600')}>
+                {sign}{formatCurrency(t.amount)}
               </p>
+              {isLoan && (
+                <p className="text-xs text-indigo-700 mt-1">
+                  {t.type === 'loan' ? 'Deuda del grupo: no es aporte de nadie.'
+                    : t.forgiven ? 'No salió de la caja: el saldo pasó a ser aporte de quien prestó.'
+                    : 'Salió de la caja: no es gasto de la obra.'}
+                </p>
+              )}
               <p className="text-base font-semibold text-gray-800 mt-1 break-words">{t.description}</p>
             </div>
 
@@ -185,13 +209,13 @@ export default function TransactionDetail({
                       </p>
                       <p className="text-xs text-gray-500 truncate">
                         {[
-                          isExpense ? x.project : userName(x.userId),
+                          isExpense ? x.project : isLoan ? x.lenderName : userName(x.userId),
                           x.quantity && x.unitPrice ? `${x.quantity} × ${formatCurrency(x.unitPrice)}` : null,
                         ].filter(Boolean).join(' · ')}
                       </p>
                     </div>
-                    <span className={cn('text-sm font-bold tabular-nums flex-shrink-0', isExpense ? 'text-gray-900' : 'text-emerald-600')}>
-                      {isExpense ? '-' : '+'}{formatCurrency(x.amount)}
+                    <span className={cn('text-sm font-bold tabular-nums flex-shrink-0', isLoan ? 'text-indigo-700' : isExpense ? 'text-gray-900' : 'text-emerald-600')}>
+                      {sign}{formatCurrency(x.amount)}
                     </span>
                     {!current && <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />}
                   </button>

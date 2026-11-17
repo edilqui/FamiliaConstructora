@@ -20,6 +20,7 @@ const FIELD_LABELS: Record<string, string> = {
   categoryName: 'Categoría',
   userId: 'Persona',
   payerId: 'Pagó de su bolsillo',
+  lenderName: 'Prestó',
   quantity: 'Cantidad',
   unitPrice: 'Precio unitario',
   stageName: 'Etapa',
@@ -35,7 +36,11 @@ const FIELD_LABELS: Record<string, string> = {
 const ROLE_LABELS: Record<string, string> = { member: 'Miembro', collaborator: 'Colaborador' };
 
 function describeAction(entry: AuditEntry): string {
-  const kind = entry.entityType === 'payable' ? 'una cuenta por pagar' : entry.transactionType === 'expense' ? 'un gasto' : 'un aporte';
+  const kind = entry.entityType === 'payable' ? 'una cuenta por pagar'
+    : entry.transactionType === 'expense' ? 'un gasto'
+    : entry.transactionType === 'loan' ? 'un préstamo'
+    : entry.transactionType === 'loan_repayment' ? 'una devolución de préstamo'
+    : 'un aporte';
   switch (entry.action) {
     case 'create': return `registró ${kind}`;
     case 'update': return entry.entityType === 'commitment' ? 'cambió un compromiso de aporte' : `editó ${kind}`;

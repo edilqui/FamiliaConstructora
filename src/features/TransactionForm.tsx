@@ -5,6 +5,7 @@ import { useConstructionData } from '../hooks/useConstructionData';
 import { useAuthStore } from '../store/useAuthStore';
 import { addTransaction, addDirectPayment, updateTransaction, deleteTransaction, setTransactionHasReceipt } from '../services/transactionService';
 import { buildDirectPaymentDescription } from '../lib/directPayments';
+import { buildLoanDescription, lenderKey, summarizeLoans } from '../lib/loans';
 import { saveReceipt, deleteReceipt } from '../services/receiptService';
 import ReceiptField, { useReceiptField } from '../components/ReceiptField';
 import { compressImageToDataUrl } from '../lib/imageCompression';
@@ -27,21 +28,34 @@ interface TransactionFormProps {
   onSaved?: (transactionId: string) => Promise<void>; // No debe lanzar: el gasto ya quedó guardado
   // Duplicar: copia los datos de este gasto en uno nuevo con la fecha y hora actuales
   duplicateFrom?: Transaction;
-  duplicatePaymentSource?: string; // 'caja' o el userId que pagó de su bolsillo
+  duplicatePaymentSource?: string; // 'caja', 'loan' o el userId que pagó de su bolsillo
+  duplicateLender?: string; // Con 'loan': quién prestó
 }
 
-export default function TransactionForm({ onClose, defaultProjectId, transactionToEdit, defaultActivity, prefill, onSaved, duplicateFrom, duplicatePaymentSource }: TransactionFormProps) {
+export default function TransactionForm({ onClose, defaultProjectId, transactionToEdit, defaultActivity, prefill, onSaved, duplicateFrom, duplicatePaymentSource, duplicateLender }: TransactionFormProps) {
   const { projects, categories, totalInBox, users, transactions, loading: dataLoading } = useDashboardData();
   const { stages, activities } = useConstructionData();
   const user = useAuthStore((state) => state.user);
   const isEditMode = !!transactionToEdit;
   const isDuplicate = !isEditMode && !!duplicateFrom;
 
-  // Pago directo: aporte vinculado que debe seguir a este gasto
+  // Movimiento vinculado que debe seguir a este gasto: el aporte de quien pagó
+  // de su bolsillo, o el préstamo con el que se pagó
   const linkedContribution = transactionToEdit?.linkedTransactionId
     ? transactions.find((t) => t.id === transactionToEdit.linkedTransactionId)
     : undefined;
+  const linkedLoan = linkedContribution?.type === 'loan' ? linkedContribution : undefined;
   const directPayerName = users.find((u) => u.id === linkedContribution?.userId)?.name;
+  const linkedDescription = (expenseDescription: string) => linkedLoan
+    ? buildLoanDescription(linkedLoan.lenderName ?? 'alguien', expenseDescription)
+    : buildDirectPaymentDescription(directPayerName || 'usuario', expenseDescription);
+  const loanSummary = useMemo(() => summarizeLoans(transactions), [transactions]);
+  const lenderSuggestions = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const l of loanSummary.lenders) names.set(l.key, l.name);
+    for (const u of users) if (!names.has(lenderKey(u.name))) names.set(lenderKey(u.name), u.name);
+    return Array.from(names.values()).sort((a, b) => a.localeCompare(b));
+  }, [loanSummary, users]);
   // Sin los movimientos cargados no se sabe si el aporte vinculado existe
   const waitingForLinkedData = !!transactionToEdit?.linkedTransactionId && dataLoading;
 
@@ -57,6 +71,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
   const [time, setTime] = useState(format(new Date(), 'HH:mm'));
 
   const [paymentSource, setPaymentSource] = useState<string>(isDuplicate ? duplicatePaymentSource || 'caja' : 'caja');
+  const [loanLender, setLoanLender] = useState(isDuplicate ? duplicateLender ?? '' : '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -138,7 +153,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
         linkedTransactionId: deleted.linkedTransactionId,
         before: deleted,
       });
-      toast(deletedContribution ? 'Gasto y aporte vinculado eliminados' : 'Gasto eliminado', {
+      toast(linkedLoan ? 'Gasto y préstamo vinculado eliminados' : deletedContribution ? 'Gasto y aporte vinculado eliminados' : 'Gasto eliminado', {
         actionLabel: 'Deshacer',
         onAction: () => {
           const restoredExpense = {
@@ -175,6 +190,9 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
                 description: deletedContribution.description,
                 notes: deletedContribution.notes,
                 date: deletedContribution.date,
+                lenderName: deletedContribution.lenderName,
+                lenderUserId: deletedContribution.lenderUserId,
+                dueDate: deletedContribution.dueDate,
               })
             : addTransaction(restoredExpense);
           restored
@@ -204,6 +222,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
     const amountValue = parseFloat(amount);
     if (!amount || isNaN(amountValue) || amountValue <= 0) return setError('Ingresa un monto válido');
 
+    if (!isEditMode && paymentSource === 'loan' && !loanLender.trim()) return setError('¿Quién prestó la plata?');
     if (!isEditMode && paymentSource === 'caja' && amountValue > totalInBox) {
       return setError(`Saldo insuficiente. Disponible: ${formatCurrency(totalInBox)}`);
     }
@@ -251,10 +270,51 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
           stageName: selectedStageName || null,
           linkedContribution: linkedContribution && {
             id: linkedContribution.id,
-            description: buildDirectPaymentDescription(directPayerName || 'usuario', expenseDescription),
+            description: linkedDescription(expenseDescription),
           },
           before: transactionToEdit,
         });
+      } else if (paymentSource === 'loan') {
+        // Quien prestó le pagó directo al proveedor: el gasto y el préstamo van juntos
+        const name = loanLender.trim().replace(/\s+/g, ' ');
+        const known = loanSummary.lenders.find((l) => l.key === lenderKey(name));
+        const lenderName = known?.name ?? name;
+        const base = {
+          amount: amountValue,
+          registeredBy: user.id,
+          registeredByName: user.name,
+          userId: user.id,
+          notes: notes || undefined,
+          date: transactionDate,
+        };
+        savedId = await addDirectPayment(
+          {
+            ...base,
+            project: selectedProject?.name || 'Gasto',
+            type: 'expense',
+            projectId,
+            categoryId,
+            categoryName: selectedCategory?.name || 'Sin categoría',
+            description: expenseDescription,
+            quantity: detailedMode && quantity ? parseFloat(quantity) : undefined,
+            unitPrice: detailedMode && unitPrice ? parseFloat(unitPrice) : undefined,
+            activityId: selectedActivityId || null,
+            activityName: selectedActivityName || null,
+            stageId: selectedStageId || null,
+            stageName: selectedStageName || null,
+          },
+          {
+            ...base,
+            project: 'Préstamos',
+            type: 'loan',
+            projectId: null,
+            categoryId: null,
+            categoryName: 'N/A',
+            description: buildLoanDescription(lenderName, expenseDescription),
+            lenderName,
+            lenderUserId: known?.userId ?? users.find((u) => lenderKey(u.name) === lenderKey(name))?.id ?? null,
+          }
+        );
       } else {
         if (paymentSource !== 'caja') {
           const payingUser = users.find(u => u.id === paymentSource);
@@ -574,6 +634,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
                     className="w-full appearance-none bg-white border border-blue-200 text-blue-900 text-sm rounded-xl px-4 py-3 pr-8 focus:ring-2 focus:ring-blue-500 outline-none font-medium shadow-sm"
                   >
                     <option value="caja">Caja Común (Efectivo disponible)</option>
+                    <option value="loan">Préstamo de alguien (lo pagó quien nos prestó)</option>
                     <optgroup label="Pago directo (Aporte automático)">
                       {users.map(u => (
                         <option key={u.id} value={u.id}>
@@ -584,6 +645,23 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-400 pointer-events-none" />
                </div>
+               {paymentSource === 'loan' && (
+                 <div className="mt-3">
+                   <input
+                     type="text"
+                     list="expense-lender-suggestions"
+                     value={loanLender}
+                     onChange={(e) => setLoanLender(e.target.value)}
+                     placeholder="¿Quién prestó? Ej: Mamá"
+                     aria-label="Quién prestó"
+                     className="w-full bg-white border border-blue-200 text-blue-900 text-sm rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none font-medium shadow-sm"
+                   />
+                   <datalist id="expense-lender-suggestions">
+                     {lenderSuggestions.map((n) => <option key={n} value={n} />)}
+                   </datalist>
+                   <p className="text-xs text-blue-700 mt-1.5">No sale de la caja: queda como deuda con esa persona en Préstamos.</p>
+                 </div>
+               )}
             </div>
           )}
 
@@ -592,7 +670,11 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
             <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3 flex gap-3">
               <Wallet className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
               <p className="text-xs text-blue-800 leading-relaxed">
-                <strong>{directPayerName || 'Un miembro'}</strong> pagó este gasto de su bolsillo. Si cambias el monto, la fecha o las notas, o lo eliminas, su aporte cambiará igual.
+                {linkedLoan ? (
+                  <>Se pagó con un <strong>préstamo de {linkedLoan.lenderName}</strong>. Si cambias el monto, la fecha o las notas, o lo eliminas, el préstamo cambiará igual.</>
+                ) : (
+                  <><strong>{directPayerName || 'Un miembro'}</strong> pagó este gasto de su bolsillo. Si cambias el monto, la fecha o las notas, o lo eliminas, su aporte cambiará igual.</>
+                )}
               </p>
             </div>
           )}

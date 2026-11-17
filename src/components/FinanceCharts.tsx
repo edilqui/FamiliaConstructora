@@ -7,6 +7,7 @@ import {
   addDays, endOfDay, endOfMonth, format, startOfDay, startOfMonth, subMonths,
 } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { cashEffect } from '../lib/loans';
 import { AlertTriangle, CalendarClock, CheckCircle2, Landmark, Users } from 'lucide-react';
 import TapChart, {
   CHART_BLUE, CHART_GRID, CHART_MARGIN, CHART_ORANGE, ChartReadout, useChartSelection, xAxisProps, yAxisProps,
@@ -16,7 +17,7 @@ import { isOverdue } from '../lib/payables';
 import { cn, formatCurrency } from '../lib/utils';
 import { subscribeCommitments } from '../services/commitmentService';
 import { subscribePayables } from '../services/payableService';
-import type { Commitment, Payable } from '../types';
+import type { Commitment, Payable, TransactionType } from '../types';
 
 function ChartCard({ icon: Icon, title, subtitle, children }: {
   icon: React.ComponentType<{ className?: string }>;
@@ -41,7 +42,7 @@ function ChartCard({ icon: Icon, title, subtitle, children }: {
 // ── Saldo de la caja en el tiempo ───────────────────────────────────────────
 
 interface Movement {
-  type: string;
+  type: TransactionType;
   amount: number;
   date: Date;
 }
@@ -58,7 +59,7 @@ export function CashBalanceChart({ transactions, totalInBox }: { transactions: M
         // Se parte del saldo real de hoy para que el último punto siempre coincida con la caja
         const after = transactions
           .filter((t) => t.date > end)
-          .reduce((sum, t) => sum + (t.type === 'contribution' ? t.amount : -t.amount), 0);
+          .reduce((sum, t) => sum + cashEffect(t), 0);
         return { month: format(month, 'MMM', { locale: es }), full: format(month, 'MMMM yyyy', { locale: es }), saldo: totalInBox - after };
       });
     return points;

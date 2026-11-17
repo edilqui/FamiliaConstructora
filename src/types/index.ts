@@ -29,7 +29,9 @@ export interface Category {
   parentId: string | null; // null si es grupo, ID del grupo padre si es categoría
 }
 
-export type TransactionType = 'expense' | 'contribution';
+// loan: préstamo que recibe el grupo (entra a la caja, no es aporte de nadie)
+// loan_repayment: devolución de un préstamo (sale de la caja, no es gasto de la obra)
+export type TransactionType = 'expense' | 'contribution' | 'loan' | 'loan_repayment';
 
 export interface Transaction {
   id: string;
@@ -52,6 +54,11 @@ export interface Transaction {
   stageName?: string | null; // Nombre de la etapa (para mostrar)
   hasReceipt?: boolean; // true si hay foto de recibo en receipts/{id}
   linkedTransactionId?: string; // Pago directo: id de la otra mitad (aporte <-> gasto)
+  // Préstamos y devoluciones
+  lenderName?: string; // Quién prestó (nombre libre)
+  lenderUserId?: string | null; // Si quien prestó usa la app
+  dueDate?: Date | null; // Fecha acordada para devolver (opcional, solo préstamos)
+  forgiven?: boolean; // Devolución que no salió de la caja: el saldo se perdonó y pasó a ser aporte
   createdAt: Date;
 }
 
@@ -88,7 +95,7 @@ export interface DashboardData {
   projectStats: ProjectStats[];
 }
 
-export type NotificationType = 'contribution_created' | 'expense_created' | 'transaction_edited' | 'transaction_deleted';
+export type NotificationType = 'contribution_created' | 'expense_created' | 'loan_created' | 'transaction_edited' | 'transaction_deleted';
 
 export interface Notification {
   id: string;

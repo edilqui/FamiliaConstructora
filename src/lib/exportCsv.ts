@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 import type { Transaction } from '../types';
+import { TYPE_LABEL, cashEffect } from './loans';
 
 // Separador ';' y BOM UTF-8: es lo que Excel en español espera para abrir
 // el archivo con columnas y tildes correctas sin pasos intermedios.
@@ -22,12 +23,12 @@ export function buildTransactionsCsv(transactions: Transaction[]): string {
   const rows = transactions.map((t) => [
     csvCell(format(t.date, 'yyyy-MM-dd')),
     csvCell(format(t.date, 'HH:mm')),
-    csvCell(t.type === 'expense' ? 'Gasto' : 'Aporte'),
+    csvCell(TYPE_LABEL[t.type] ?? t.type),
     csvCell(t.description),
     csvCell(t.project),
     csvCell(t.type === 'expense' && t.categoryName !== 'N/A' ? t.categoryName : ''),
-    // Gastos en negativo para que la columna sume el neto directamente en Excel
-    csvCell(t.type === 'expense' ? -t.amount : t.amount),
+    // Salidas de caja en negativo para que la columna sume el neto directamente en Excel
+    csvCell(cashEffect(t)),
     csvCell(t.quantity ?? ''),
     csvCell(t.unitPrice ?? ''),
     csvCell(t.stageName ?? ''),

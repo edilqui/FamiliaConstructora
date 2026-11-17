@@ -85,7 +85,7 @@ export default function ContributionDetail({ contribution, runningTotal, registe
             </p>
           ) : contribution.linkedTransactionId ? (
             <p className="text-xs text-blue-800 bg-blue-50/70 border border-blue-100 rounded-xl p-3 leading-relaxed">
-              Este aporte viene de un pago directo. Para cambiarlo o eliminarlo, abre su gasto en Movimientos.
+              Este aporte está vinculado a un pago de bolsillo o a un préstamo perdonado. Para cambiarlo, abre el gasto en Movimientos o el préstamo en Préstamos.
             </p>
           ) : (
             <button

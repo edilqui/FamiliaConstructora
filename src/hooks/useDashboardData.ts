@@ -3,6 +3,7 @@ import { collection, onSnapshot, query } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { User, Project, Category, Transaction, DashboardData, UserStats, ProjectStats } from '../types';
 import { toast } from '../store/useToastStore';
+import { cashEffect } from '../lib/loans';
 
 // Al cerrar sesión Firestore corta las suscripciones: eso no es un error para el usuario
 const notifyLoadError = () => {
@@ -77,6 +78,7 @@ export const useDashboardData = (): DashboardData & { loading: boolean } => {
           id: doc.id,
           date: data.date?.toDate() || new Date(),
           createdAt: data.createdAt?.toDate() || new Date(),
+          dueDate: data.dueDate?.toDate?.() ?? null,
         };
       }) as Transaction[];
       setTransactions(transactionsData);
@@ -104,8 +106,8 @@ export const useDashboardData = (): DashboardData & { loading: boolean } => {
     .filter((t) => t.type === 'expense')
     .reduce((sum, t) => sum + t.amount, 0);
 
-  // Total en caja = Aportes - Gastos
-  const totalInBox = totalContributions - totalExpenses;
+  // Total en caja = Aportes + Préstamos recibidos - Gastos - Devoluciones
+  const totalInBox = transactions.reduce((sum, t) => sum + cashEffect(t), 0);
 
   // Contar solo los miembros (no colaboradores) para la división de gastos
   const memberCount = users.filter((u) => u.role === 'member' || u.role === undefined).length || 4;

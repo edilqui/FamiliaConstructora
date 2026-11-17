@@ -23,6 +23,7 @@ import {
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { format, startOfMonth } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { summarizeLoans } from '../lib/loans';
 
 type TabType = 'balance' | 'statistics' | 'categories' | 'analysis';
 
@@ -120,6 +121,10 @@ export default function Finances() {
       `🟢 Aportes del mes: ${formatCurrency(aportes)}`,
       `🔴 Gastos del mes: ${formatCurrency(gastos)}`,
       `💰 En caja: ${formatCurrency(totalInBox)}`,
+      ...(() => {
+        const pending = summarizeLoans(transactions).totalPending;
+        return pending > 0 ? [`🤝 Debemos en préstamos: ${formatCurrency(pending)}`] : [];
+      })(),
       '',
       'Balance por miembro:',
       ...memberStats.map(s =>

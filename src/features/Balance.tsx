@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import {
   Scale, TrendingUp, TrendingDown,
   DollarSign, AlertCircle, CheckCircle2,
-  Wallet, History, ClipboardCheck, Loader2, X, ChevronRight
+  Wallet, History, ClipboardCheck, Loader2, X, ChevronRight, HandCoins
 } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
 import { useModalHistory } from '../hooks/useModalHistory';
@@ -19,6 +19,7 @@ import { getRunningTotals, groupByMonth } from '../lib/contributions';
 import AmountInput from '../components/AmountInput';
 import { addCashCount, subscribeCashCounts } from '../services/cashCountService';
 import { toast } from '../store/useToastStore';
+import { summarizeLoans } from '../lib/loans';
 import type { CashCount } from '../types';
 
 export default function Balance() {
@@ -98,6 +99,8 @@ export default function Balance() {
   const runningTotals = useMemo(() => getRunningTotals(allUserContributions), [allUserContributions]);
   // Se busca por id para que el detalle refleje ediciones y se cierre si el aporte se elimina
   const detailContribution = allUserContributions.find((c) => c.id === detailId);
+
+  const loans = useMemo(() => summarizeLoans(transactions), [transactions]);
 
   const amountToCatchUp = useMemo(() => {
     if (!currentUserStats) return 0;
@@ -346,6 +349,28 @@ export default function Balance() {
             <p className="text-xl font-bold text-gray-900">{formatCurrency(totalExpenses)}</p>
           </div>
         </div>
+
+        {/* --- PRÉSTAMOS --- */}
+        <button
+          onClick={() => navigate('/finanzas/prestamos')}
+          className="w-full bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-3 text-left hover:bg-gray-50 transition-colors"
+        >
+          <div className="p-2 bg-indigo-50 rounded-lg flex-shrink-0">
+            <HandCoins className="w-5 h-5 text-indigo-600" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-bold text-gray-800">Préstamos</p>
+            <p className={cn('text-xs', loans.overdueCount > 0 ? 'text-red-600 font-semibold' : 'text-gray-500')}>
+              {loans.totalPending > 0
+                ? `Le debemos a ${loans.lenders.filter((l) => l.pending > 0).length} ${loans.lenders.filter((l) => l.pending > 0).length === 1 ? 'persona' : 'personas'}${loans.overdueCount > 0 ? ` · ${loans.overdueCount} vencido${loans.overdueCount === 1 ? '' : 's'}` : ''}`
+                : 'Plata que nos prestan y su devolución'}
+            </p>
+          </div>
+          {loans.totalPending > 0 && (
+            <span className="text-base font-bold text-indigo-700 tabular-nums flex-shrink-0">{formatCurrency(loans.totalPending)}</span>
+          )}
+          <ChevronRight className="w-4 h-4 text-gray-300 flex-shrink-0" />
+        </button>
 
         <CashBalanceChart transactions={transactions} totalInBox={totalInBox} />
 
