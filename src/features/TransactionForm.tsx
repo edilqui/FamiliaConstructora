@@ -1,5 +1,5 @@
 import { useState, FormEvent, useEffect, useMemo } from 'react';
-import { X, Loader2, Receipt, Calendar, Trash2, AlertTriangle, Wallet, Clock, ChevronDown, Calculator, Package, HardHat, ChevronRight, Camera, ImageOff } from 'lucide-react';
+import { X, Loader2, Receipt, Calendar, Trash2, AlertTriangle, Wallet, Clock, ChevronDown, Calculator, Package, HardHat, ChevronRight, Camera, ImageOff, HandCoins, UserRound, Check } from 'lucide-react';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useConstructionData } from '../hooks/useConstructionData';
 import { useAuthStore } from '../store/useAuthStore';
@@ -72,6 +72,13 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
 
   const [paymentSource, setPaymentSource] = useState<string>(isDuplicate ? duplicatePaymentSource || 'caja' : 'caja');
   const [loanLender, setLoanLender] = useState(isDuplicate ? duplicateLender ?? '' : '');
+  const paymentMethod: 'caja' | 'pocket' | 'loan' =
+    paymentSource === 'caja' ? 'caja' : paymentSource === 'loan' ? 'loan' : 'pocket';
+  // Quienes ya han prestado van primero, luego los usuarios de la app
+  const quickLenders = lenderSuggestions
+    .slice()
+    .sort((a, b) => Number(loanSummary.lenders.some((l) => l.name === b)) - Number(loanSummary.lenders.some((l) => l.name === a)))
+    .slice(0, 6);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -531,11 +538,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
                 </button>
               )}
             </div>
-            {!isEditMode && paymentSource === 'caja' && (
-              <p className="text-xs text-gray-400 mt-2 text-right">
-                Disponible: <span className="font-semibold text-gray-600">{formatCurrency(totalInBox)}</span>
-              </p>
-            )}
+
           </div>
 
           {/* NOMBRE */}
@@ -621,49 +624,128 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
             )}
           </div>
 
-          {/* FUENTE DE PAGO (Solo Crear) */}
-          {!isEditMode && (
-            <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100">
-               <label className="text-xs font-bold text-blue-700 uppercase tracking-wider mb-2 block flex items-center gap-1">
-                 <Wallet className="w-3 h-3" /> Método de Pago
-               </label>
-               <div className="relative">
-                  <select
-                    value={paymentSource}
-                    onChange={(e) => setPaymentSource(e.target.value)}
-                    className="w-full appearance-none bg-white border border-blue-200 text-blue-900 text-sm rounded-xl px-4 py-3 pr-8 focus:ring-2 focus:ring-blue-500 outline-none font-medium shadow-sm"
-                  >
-                    <option value="caja">Caja Común (Efectivo disponible)</option>
-                    <option value="loan">Préstamo de alguien (lo pagó quien nos prestó)</option>
-                    <optgroup label="Pago directo (Aporte automático)">
-                      {users.map(u => (
-                        <option key={u.id} value={u.id}>
-                          {u.name} {u.id === user?.id ? '(Yo)' : ''} paga de su bolsillo
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-400 pointer-events-none" />
-               </div>
-               {paymentSource === 'loan' && (
-                 <div className="mt-3">
-                   <input
-                     type="text"
-                     list="expense-lender-suggestions"
-                     value={loanLender}
-                     onChange={(e) => setLoanLender(e.target.value)}
-                     placeholder="¿Quién prestó? Ej: Mamá"
-                     aria-label="Quién prestó"
-                     className="w-full bg-white border border-blue-200 text-blue-900 text-sm rounded-xl px-4 py-3 focus:ring-2 focus:ring-blue-500 outline-none font-medium shadow-sm"
-                   />
-                   <datalist id="expense-lender-suggestions">
-                     {lenderSuggestions.map((n) => <option key={n} value={n} />)}
-                   </datalist>
-                   <p className="text-xs text-blue-700 mt-1.5">No sale de la caja: queda como deuda con esa persona en Préstamos.</p>
-                 </div>
-               )}
-            </div>
-          )}
+          {/* MÉTODO DE PAGO (Solo Crear) */}
+          {!isEditMode && (() => {
+            const amountValue = parseFloat(amount) || 0;
+            const methods = [
+              { id: 'caja' as const, icon: Wallet, label: 'Caja común', hint: `Hay ${formatCurrency(totalInBox)}` },
+              { id: 'pocket' as const, icon: UserRound, label: 'De su bolsillo', hint: 'Cuenta como aporte' },
+              { id: 'loan' as const, icon: HandCoins, label: 'Préstamo', hint: 'Queda como deuda' },
+            ];
+            const selectMethod = (id: typeof paymentMethod) => {
+              if (id === paymentMethod) return;
+              setPaymentSource(id === 'caja' ? 'caja' : id === 'loan' ? 'loan' : user?.id ?? '');
+            };
+            return (
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1.5 block ml-1">¿Con qué se pagó?</label>
+                <div role="radiogroup" aria-label="Método de pago" className="grid grid-cols-3 gap-2">
+                  {methods.map(({ id, icon: Icon, label, hint }) => {
+                    const active = paymentMethod === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => selectMethod(id)}
+                        className={cn(
+                          'relative min-h-[84px] p-2.5 rounded-xl border-2 text-left flex flex-col justify-between transition-all active:scale-[0.98]',
+                          active ? 'border-blue-500 bg-blue-50' : 'border-gray-200 bg-white hover:bg-gray-50',
+                        )}
+                      >
+                        <Icon className={cn('w-5 h-5', active ? 'text-blue-600' : 'text-gray-400')} />
+                        <span>
+                          <span className={cn('block text-sm font-bold leading-tight', active ? 'text-blue-900' : 'text-gray-800')}>{label}</span>
+                          <span className="block text-[11px] leading-tight text-gray-500 mt-0.5">{hint}</span>
+                        </span>
+                        {active && (
+                          <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-blue-600 flex items-center justify-center">
+                            <Check className="w-3 h-3 text-white" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {paymentMethod === 'caja' && amountValue > totalInBox && (
+                  <p className="text-xs text-red-600 font-medium mt-2 ml-1">
+                    En la caja solo hay {formatCurrency(totalInBox)}. Si lo pagó alguien de su bolsillo o con un préstamo, elige esa opción.
+                  </p>
+                )}
+
+                {paymentMethod === 'pocket' && (
+                  <div className="mt-3 p-3 bg-gray-50 rounded-xl border border-gray-100">
+                    <p className="text-xs font-semibold text-gray-600 mb-2">¿Quién lo pagó?</p>
+                    <div className="flex flex-wrap gap-2">
+                      {users.map((u) => {
+                        const active = paymentSource === u.id;
+                        return (
+                          <button
+                            key={u.id}
+                            type="button"
+                            onClick={() => setPaymentSource(u.id)}
+                            aria-pressed={active}
+                            className={cn(
+                              'min-h-11 pl-1.5 pr-3 py-1.5 rounded-full border text-sm font-medium flex items-center gap-2 transition-colors',
+                              active ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100',
+                            )}
+                          >
+                            <span className={cn('w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold', active ? 'bg-white/20' : 'bg-gray-100 text-gray-600')}>
+                              {u.name.charAt(0).toUpperCase()}
+                            </span>
+                            {u.name.split(' ')[0]}{u.id === user?.id ? ' (Yo)' : ''}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">No sale de la caja: se registra como aporte de esa persona.</p>
+                  </div>
+                )}
+
+                {paymentMethod === 'loan' && (
+                  <div className="mt-3 p-3 bg-indigo-50/60 rounded-xl border border-indigo-100">
+                    <p className="text-xs font-semibold text-indigo-800 mb-2">¿Quién nos prestó?</p>
+                    {quickLenders.length > 0 && (
+                      <div className="flex flex-wrap gap-2 mb-2">
+                        {quickLenders.map((name) => {
+                          const active = lenderKey(loanLender) === lenderKey(name);
+                          return (
+                            <button
+                              key={name}
+                              type="button"
+                              onClick={() => setLoanLender(name)}
+                              aria-pressed={active}
+                              className={cn(
+                                'min-h-11 px-3 py-1.5 rounded-full border text-sm font-medium transition-colors',
+                                active ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-indigo-200 text-indigo-800 hover:bg-indigo-50',
+                              )}
+                            >
+                              {name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      list="expense-lender-suggestions"
+                      value={loanLender}
+                      onChange={(e) => setLoanLender(e.target.value)}
+                      placeholder="U otro nombre, ej: Tío Carlos"
+                      aria-label="Quién prestó"
+                      className="w-full bg-white border border-indigo-200 text-gray-900 text-sm rounded-xl px-4 py-3 focus:ring-2 focus:ring-indigo-500 outline-none font-medium"
+                    />
+                    <datalist id="expense-lender-suggestions">
+                      {lenderSuggestions.map((n) => <option key={n} value={n} />)}
+                    </datalist>
+                    <p className="text-xs text-indigo-700 mt-2">No sale de la caja: queda como deuda con esa persona en Préstamos.</p>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* PAGO DIRECTO VINCULADO (Solo Editar) */}
           {linkedContribution && (
