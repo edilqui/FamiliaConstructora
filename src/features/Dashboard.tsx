@@ -6,7 +6,7 @@ import { formatCurrency, cn } from '../lib/utils';
 import { useScrollAwareHeader } from '../hooks/useScrollAwareHeader';
 import {
   Plus, Minus, Wallet, Loader2, TrendingUp, TrendingDown,
-  BarChart3, Calendar, ArrowUpRight, ArrowDownRight, Building2, ChevronRight,
+  BarChart3, Calendar, ArrowUpRight, ArrowDownRight, Building2, ChevronRight, HandCoins,
 } from 'lucide-react';
 import TransactionForm from './TransactionForm';
 import ContributionForm from './ContributionForm';
@@ -16,7 +16,7 @@ import CommitmentCard from '../components/CommitmentCard';
 import { useAuthStore } from '../store/useAuthStore';
 import { format, endOfMonth, startOfMonth, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { cashEffect } from '../lib/loans';
+import { cashEffect, summarizeLoans } from '../lib/loans';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -28,6 +28,9 @@ export default function Dashboard() {
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [showContributionForm, setShowContributionForm] = useState(false);
   const [isFabOpen, setIsFabOpen] = useState(false);
+  // Plata prestada que está dentro de la caja
+  const loans = useMemo(() => summarizeLoans(transactions), [transactions]);
+  const lendersOwed = loans.lenders.filter((l) => l.pending > 0).length;
   // ── Gasto del mes actual y anterior ──────────────────────────────────────
   const now = new Date();
   const currentMonthStart = startOfMonth(now);
@@ -124,6 +127,41 @@ export default function Dashboard() {
               <span className="text-sm font-medium">Total Disponible</span>
             </div>
             <p className="text-4xl font-bold tracking-tight mb-4">{formatCurrency(totalInBox)}</p>
+
+            {/* Préstamos: lo que se debe está incluido en el disponible */}
+            {loans.totalPending > 0 ? (
+              <button
+                onClick={() => navigate('/finanzas/prestamos')}
+                className={cn(
+                  'w-full min-h-[52px] mb-4 px-3 py-2.5 rounded-2xl flex items-center gap-3 text-left transition-colors active:scale-[0.99]',
+                  loans.overdueCount > 0 ? 'bg-red-500/20 hover:bg-red-500/30' : 'bg-white/10 hover:bg-white/15',
+                )}
+              >
+                <HandCoins className={cn('w-5 h-5 flex-shrink-0', loans.overdueCount > 0 ? 'text-red-300' : 'text-indigo-300')} />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-xs text-gray-300">Debemos en préstamos</span>
+                  <span className="block font-bold tabular-nums truncate">
+                    {formatCurrency(loans.totalPending)}
+                    <span className="font-normal text-xs text-gray-300">
+                      {' · '}{lendersOwed} {lendersOwed === 1 ? 'persona' : 'personas'}
+                    </span>
+                    {loans.overdueCount > 0 && (
+                      <span className="font-semibold text-xs text-red-300">
+                        {' · '}{loans.overdueCount} {loans.overdueCount === 1 ? 'vencido' : 'vencidos'}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <ChevronRight className="w-5 h-5 text-gray-400 flex-shrink-0" />
+              </button>
+            ) : (
+              <button
+                onClick={() => navigate('/finanzas/prestamos')}
+                className="-mt-2 mb-3 min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-gray-300 hover:text-white"
+              >
+                <HandCoins className="w-4 h-4" /> Préstamos <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
             {myStats && (
               <div className="flex items-center justify-between pt-4 border-t border-white/10">
                 <div>
