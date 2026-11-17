@@ -19,6 +19,9 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import ContributionForm from './ContributionForm';
 import ContributionDetail from '../components/ContributionDetail';
+import TransactionForm from './TransactionForm';
+import LoanForm from '../components/LoanForm';
+import type { Transaction } from '../types';
 import CommitmentCard from '../components/CommitmentCard';
 import { getRunningTotals, groupByMonth, sortOldestFirst } from '../lib/contributions';
 import { buildContributionStatementCsv, downloadCsv } from '../lib/exportCsv';
@@ -129,6 +132,11 @@ export default function UserContributions() {
     setShowContributionForm(false);
     setTransactionToEdit(undefined);
   };
+
+  // Movimiento del que viene un aporte vinculado (gasto de bolsillo o préstamo perdonado)
+  const [linkedToOpen, setLinkedToOpen] = useState<Transaction | null>(null);
+  const linkedOf = (c: Transaction) =>
+    c.linkedTransactionId ? transactions.find((t) => t.id === c.linkedTransactionId) : undefined;
 
   const isCurrentUser = userId === currentUser?.id;
 
@@ -421,8 +429,19 @@ export default function UserContributions() {
           onClose={() => setDetailId(null)}
           onEdit={() => handleEditContribution(detailContribution)}
           canEdit={currentUser?.role !== 'collaborator'}
+          linked={linkedOf(detailContribution)}
+          onOpenLinked={() => setLinkedToOpen(linkedOf(detailContribution) ?? null)}
         />
       )}
+
+      {/* Gasto o préstamo del que viene el aporte; el detalle queda debajo */}
+      {linkedToOpen?.type === 'expense' && (
+        <TransactionForm transactionToEdit={linkedToOpen} onClose={() => setLinkedToOpen(null)} />
+      )}
+      {linkedToOpen?.type === 'loan_repayment' && (
+        <LoanForm type="loan_repayment" editing={linkedToOpen} onClose={() => setLinkedToOpen(null)} />
+      )}
+
 
       {/* Modal de edición de contribución */}
       {showContributionForm && (

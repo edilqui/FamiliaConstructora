@@ -15,13 +15,15 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import ContributionForm from './ContributionForm';
 import ContributionDetail from '../components/ContributionDetail';
+import TransactionForm from './TransactionForm';
+import LoanForm from '../components/LoanForm';
 import { getRunningTotals, groupByMonth } from '../lib/contributions';
 import AmountInput from '../components/AmountInput';
 import { addCashCount, subscribeCashCounts } from '../services/cashCountService';
 import { toast } from '../store/useToastStore';
 import { summarizeLoans } from '../lib/loans';
 import { computeContributionGoal } from '../lib/projectQuota';
-import type { CashCount } from '../types';
+import type { CashCount, Transaction } from '../types';
 
 export default function Balance() {
   const { users, userStats, memberStats, collaboratorStats, transactions, totalContributions, totalExpenses, totalInBox, projects, memberCount, loading } = useDashboardData();
@@ -44,6 +46,11 @@ export default function Balance() {
     setShowContributionForm(false);
     setTransactionToEdit(undefined);
   };
+
+  // Movimiento del que viene un aporte vinculado (gasto de bolsillo o préstamo perdonado)
+  const [linkedToOpen, setLinkedToOpen] = useState<Transaction | null>(null);
+  const linkedOf = (c: Transaction) =>
+    c.linkedTransactionId ? transactions.find((t) => t.id === c.linkedTransactionId) : undefined;
 
   // --- ARQUEO DE CAJA (conteo físico vs saldo teórico) ---
   const [cashCounts, setCashCounts] = useState<CashCount[]>([]);
@@ -630,8 +637,19 @@ export default function Balance() {
           onClose={() => setDetailId(null)}
           onEdit={() => handleEditContribution(detailContribution)}
           canEdit={!isCollaborator}
+          linked={linkedOf(detailContribution)}
+          onOpenLinked={() => setLinkedToOpen(linkedOf(detailContribution) ?? null)}
         />
       )}
+
+      {/* Gasto o préstamo del que viene el aporte; el detalle queda debajo */}
+      {linkedToOpen?.type === 'expense' && (
+        <TransactionForm transactionToEdit={linkedToOpen} onClose={() => setLinkedToOpen(null)} />
+      )}
+      {linkedToOpen?.type === 'loan_repayment' && (
+        <LoanForm type="loan_repayment" editing={linkedToOpen} onClose={() => setLinkedToOpen(null)} />
+      )}
+
 
       {/* Modal de edición de contribución */}
       {showContributionForm && (

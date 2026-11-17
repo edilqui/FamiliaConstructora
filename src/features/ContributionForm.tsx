@@ -251,7 +251,7 @@ export default function ContributionForm({ onClose, transactionToEdit, duplicate
                 ) : (
                   linkedExpense?.type === 'loan_repayment'
                     ? <>Este aporte viene de un préstamo perdonado. Para deshacerlo, abre el préstamo en Finanzas → Préstamos.</>
-                    : <>Este aporte viene del gasto <strong>{linkedExpense?.description ?? 'vinculado'}</strong>. Para cambiarlo o eliminarlo, abre ese gasto en Movimientos.</>
+                    : <>Es un <strong>pago de bolsillo</strong>: viene del gasto <strong>{linkedExpense?.description ?? 'vinculado'}</strong>. Para cambiarlo o eliminarlo, abre ese gasto en Movimientos.</>
                 )}
               </p>
             </div>

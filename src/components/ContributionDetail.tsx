@@ -1,4 +1,4 @@
-import { X, TrendingUp, Pencil } from 'lucide-react';
+import { X, TrendingUp, Pencil, ExternalLink, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getReceipt } from '../services/receiptService';
 import { format } from 'date-fns';
@@ -14,11 +14,14 @@ interface ContributionDetailProps {
   onClose: () => void;
   onEdit: () => void;
   canEdit?: boolean;
+  // Aporte de bolsillo o de préstamo perdonado: el movimiento del que viene
+  linked?: Transaction;
+  onOpenLinked?: () => void;
 }
 
 // Detalle de solo lectura: consultar un aporte no debe abrir directamente el
 // formulario que permite modificarlo o eliminarlo.
-export default function ContributionDetail({ contribution, runningTotal, registeredByName, onClose, onEdit, canEdit = true }: ContributionDetailProps) {
+export default function ContributionDetail({ contribution, runningTotal, registeredByName, onClose, onEdit, canEdit = true, linked, onOpenLinked }: ContributionDetailProps) {
   useModalHistory(true, onClose);
 
   const [receipt, setReceipt] = useState<string | null>(null);
@@ -79,13 +82,39 @@ export default function ContributionDetail({ contribution, runningTotal, registe
             <img src={receipt} alt="Comprobante del aporte" className="w-full max-h-72 object-contain bg-gray-900/5 rounded-xl border border-gray-200" />
           )}
 
-          {!canEdit ? (
+          {contribution.linkedTransactionId ? (
+            <div className="space-y-2">
+              <div className="text-xs text-blue-800 bg-blue-50/70 border border-blue-100 rounded-xl p-3 leading-relaxed flex gap-2.5">
+                <Link2 className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+                {linked?.type === 'loan_repayment' ? (
+                  <p>
+                    Este aporte viene de un <strong>préstamo perdonado</strong>{linked.lenderName ? <> por <strong>{linked.lenderName}</strong></> : null}.
+                    Para deshacerlo, abre el préstamo.
+                  </p>
+                ) : linked ? (
+                  <p>
+                    Es un <strong>pago de bolsillo</strong>: viene del gasto <strong>{linked.description}</strong>
+                    {' '}({formatCurrency(linked.amount)}, {format(linked.date, 'd MMM yyyy', { locale: es })}).
+                    Para cambiarlo o eliminarlo, abre ese gasto: lo que cambies ahí se aplica también a este aporte.
+                  </p>
+                ) : (
+                  <p>Este aporte está vinculado a otro movimiento y se cambia desde allá.</p>
+                )}
+              </div>
+              {canEdit && linked && onOpenLinked && (
+                <button
+                  onClick={onOpenLinked}
+                  className="w-full min-h-11 py-3 bg-blue-600 text-white rounded-xl font-semibold shadow-md shadow-blue-200 active:scale-[0.98] transition-all flex items-center justify-center gap-2"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  {linked.type === 'loan_repayment' ? 'Abrir el préstamo' : 'Abrir el gasto vinculado'}
+                </button>
+              )}
+              {!canEdit && <p className="text-xs text-gray-500 text-center">Solo un miembro puede cambiar los movimientos.</p>}
+            </div>
+          ) : !canEdit ? (
             <p className="text-xs text-blue-800 bg-blue-50/70 border border-blue-100 rounded-xl p-3 leading-relaxed">
               Solo un miembro puede cambiar o eliminar un aporte ya registrado.
-            </p>
-          ) : contribution.linkedTransactionId ? (
-            <p className="text-xs text-blue-800 bg-blue-50/70 border border-blue-100 rounded-xl p-3 leading-relaxed">
-              Este aporte está vinculado a un pago de bolsillo o a un préstamo perdonado. Para cambiarlo, abre el gasto en Movimientos o el préstamo en Préstamos.
             </p>
           ) : (
             <button
