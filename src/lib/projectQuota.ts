@@ -96,3 +96,51 @@ export function computeProjectQuota(project: Project, transactions: Transaction[
 
   return { base, baseIsBudget, spent, participants, othersGiven, totalGiven, ambiguous, isPrincipal: principal };
 }
+
+export interface GoalPart {
+  projectId: string;
+  name: string;
+  amount: number; // Parte de la persona en ese proyecto
+  basis: 'budget' | 'spent'; // Presupuesto (proyecto principal) o lo que costó (los demás)
+}
+
+export interface ContributionGoal {
+  goal: number; // Meta total de la persona
+  contributed: number;
+  remaining: number;
+  percent: number; // 0-100
+  parts: GoalPart[]; // De qué se compone la meta, mayor primero
+}
+
+/**
+ * Meta de aportes de un miembro, con la misma lógica de la tabla por proyecto:
+ * su parte del presupuesto del proyecto principal + su parte de lo que costaron
+ * los demás proyectos (terminados, en pausa o de apoyo).
+ * Así, "le falta" coincide con lo que le falta en el proyecto principal.
+ */
+export function computeContributionGoal(userId: string, transactions: Transaction[], users: User[], projects: Project[]): ContributionGoal {
+  const spentOf = (id: string) => transactions
+    .filter((t) => t.type === 'expense' && t.projectId === id)
+    .reduce((s, t) => s + t.amount, 0);
+  const parts: GoalPart[] = [];
+  for (const p of projects) {
+    const people = projectParticipants(p, users);
+    if (!people.some((u) => u.id === userId)) continue;
+    const principal = isPrincipal(p);
+    const base = principal ? (p.budget > 0 ? p.budget : spentOf(p.id)) : spentOf(p.id);
+    const amount = base / people.length;
+    if (amount > 0) parts.push({ projectId: p.id, name: p.name.trim(), amount, basis: principal && p.budget > 0 ? 'budget' : 'spent' });
+  }
+  parts.sort((a, b) => b.amount - a.amount);
+  const goal = parts.reduce((s, p) => s + p.amount, 0);
+  const contributed = transactions
+    .filter((t) => t.type === 'contribution' && t.userId === userId)
+    .reduce((s, t) => s + t.amount, 0);
+  return {
+    goal,
+    contributed,
+    remaining: Math.max(0, goal - contributed),
+    percent: goal > 0 ? Math.min(100, (contributed / goal) * 100) : 0,
+    parts,
+  };
+}

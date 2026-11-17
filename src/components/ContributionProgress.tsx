@@ -4,37 +4,30 @@ import { Users } from 'lucide-react';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useAuthStore } from '../store/useAuthStore';
 import { cn, formatCurrency } from '../lib/utils';
+import { computeContributionGoal } from '../lib/projectQuota';
 
 // Avance de cada miembro frente a su parte del presupuesto total
 export default function ContributionProgress() {
   const navigate = useNavigate();
-  const { projects, transactions, memberStats, collaboratorStats, memberCount } = useDashboardData();
+  const { projects, transactions, users, memberStats, collaboratorStats, memberCount } = useDashboardData();
   const currentUser = useAuthStore((state) => state.user);
 
-  const budgetTotal = useMemo(() =>
-    projects.reduce((sum, project) => {
-      if (project.budget > 0) return sum + project.budget;
-      return sum + transactions
-        .filter((t) => t.type === 'expense' && t.projectId === project.id)
-        .reduce((s, t) => s + t.amount, 0);
-    }, 0),
-    [projects, transactions],
-  );
-
-  const members = useMemo(() => {
-    const expected = budgetTotal / (memberCount || 4);
-    return memberStats.map((stats) => {
-      const percentage = expected > 0 ? (stats.totalContributed / expected) * 100 : 0;
+  // Misma meta que en Balance: parte del proyecto principal + parte de lo que costaron los demás
+  const members = useMemo(() =>
+    memberStats.map((stats) => {
+      const goal = computeContributionGoal(stats.userId, transactions, users, projects);
       return {
         userId: stats.userId,
         name: stats.userName,
-        contributed: stats.totalContributed,
-        expected,
-        remaining: Math.max(0, expected - stats.totalContributed),
-        percentage: Math.min(100, percentage),
+        contributed: goal.contributed,
+        expected: goal.goal,
+        remaining: goal.remaining,
+        percentage: goal.percent,
       };
-    }).sort((a, b) => b.percentage - a.percentage);
-  }, [memberStats, memberCount, budgetTotal]);
+    }).sort((a, b) => b.percentage - a.percentage),
+    [memberStats, transactions, users, projects],
+  );
+  const goalTotal = members.reduce((s, m) => s + m.expected, 0);
 
   if (members.length === 0) return null;
 
@@ -44,7 +37,7 @@ export default function ContributionProgress() {
         <Users className="w-5 h-5 text-gray-500 flex-shrink-0 mt-0.5" />
         <div className="min-w-0">
           <h3 className="font-bold text-gray-800">Progreso de aportes</h3>
-          <p className="text-xs text-gray-500">{formatCurrency(budgetTotal)} de presupuesto entre {memberCount} miembros</p>
+          <p className="text-xs text-gray-500">{formatCurrency(goalTotal)} entre {memberCount} miembros: presupuesto del proyecto principal y lo que costaron los demás</p>
         </div>
       </div>
 

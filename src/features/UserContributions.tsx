@@ -22,6 +22,7 @@ import ContributionDetail from '../components/ContributionDetail';
 import CommitmentCard from '../components/CommitmentCard';
 import { getRunningTotals, groupByMonth, sortOldestFirst } from '../lib/contributions';
 import { buildContributionStatementCsv, downloadCsv } from '../lib/exportCsv';
+import { computeContributionGoal } from '../lib/projectQuota';
 import { toast } from '../store/useToastStore';
 
 export default function UserContributions() {
@@ -109,34 +110,15 @@ export default function UserContributions() {
     toast(`${rows.length} ${rows.length === 1 ? 'aporte exportado' : 'aportes exportados'} a CSV`);
   };
 
-  // Calcular presupuesto efectivo total
-  const effectiveBudgetTotal = useMemo(() => {
-    return projects.reduce((sum, project) => {
-      if (project.budget > 0) {
-        return sum + project.budget;
-      } else {
-        const projectExpenses = transactions
-          .filter(t => t.type === 'expense' && t.projectId === project.id)
-          .reduce((expSum, t) => expSum + t.amount, 0);
-        return sum + projectExpenses;
-      }
-    }, 0);
-  }, [projects, transactions]);
-
-  // Calcular cuánto le corresponde a cada MIEMBRO (no colaboradores)
-  const expectedContribution = useMemo(() => {
-    // Los colaboradores no tienen meta de aportes
-    if (isCollaborator) return 0;
-    const numberOfMembers = memberCount || 4;
-    return effectiveBudgetTotal / numberOfMembers;
-  }, [effectiveBudgetTotal, memberCount, isCollaborator]);
-
-  // Porcentaje de progreso (100% para colaboradores ya que no tienen meta)
-  const progressPercentage = useMemo(() => {
-    if (isCollaborator) return 100; // Colaboradores siempre al 100%
-    if (!targetUserStats || expectedContribution === 0) return 0;
-    return Math.min(100, (targetUserStats.totalContributed / expectedContribution) * 100);
-  }, [targetUserStats, expectedContribution, isCollaborator]);
+  // Meta: su parte del presupuesto del proyecto principal + su parte de lo que
+  // costaron los demás proyectos. Los colaboradores no tienen meta.
+  const contributionGoal = useMemo(
+    () => (userId && !isCollaborator ? computeContributionGoal(userId, transactions, users, projects) : null),
+    [userId, isCollaborator, transactions, users, projects],
+  );
+  const expectedContribution = contributionGoal?.goal ?? 0;
+  // 100% para colaboradores ya que no tienen meta
+  const progressPercentage = isCollaborator ? 100 : contributionGoal?.percent ?? 0;
 
   const handleEditContribution = (contribution: typeof transactions[0]) => {
     setTransactionToEdit(contribution);

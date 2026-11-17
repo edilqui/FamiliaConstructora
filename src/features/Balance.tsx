@@ -20,6 +20,7 @@ import AmountInput from '../components/AmountInput';
 import { addCashCount, subscribeCashCounts } from '../services/cashCountService';
 import { toast } from '../store/useToastStore';
 import { summarizeLoans } from '../lib/loans';
+import { computeContributionGoal } from '../lib/projectQuota';
 import type { CashCount } from '../types';
 
 export default function Balance() {
@@ -107,40 +108,16 @@ export default function Balance() {
     return currentUserStats.balance < 0 ? Math.abs(currentUserStats.balance) : 0;
   }, [currentUserStats]);
 
-  // Calcular presupuesto efectivo total (considerando gastos si budget = 0)
-  const effectiveBudgetTotal = useMemo(() => {
-    return projects.reduce((sum, project) => {
-      if (project.budget > 0) {
-        return sum + project.budget;
-      } else {
-        // Si no tiene presupuesto, usar suma de gastos de ese proyecto
-        const projectExpenses = transactions
-          .filter(t => t.type === 'expense' && t.projectId === project.id)
-          .reduce((expSum, t) => expSum + t.amount, 0);
-        return sum + projectExpenses;
-      }
-    }, 0);
-  }, [projects, transactions]);
-
-  // Calcular cuánto le corresponde a cada MIEMBRO (no colaboradores)
-  const expectedContribution = useMemo(() => {
-    // Si el usuario es colaborador, no tiene meta de aportes
-    if (isCollaborator) return 0;
-    const numberOfMembers = memberCount || 4;
-    return effectiveBudgetTotal / numberOfMembers;
-  }, [effectiveBudgetTotal, memberCount, isCollaborator]);
-
-  // Cuánto falta por aportar para llegar a la meta
-  const remainingToGoal = useMemo(() => {
-    if (!currentUserStats) return 0;
-    return Math.max(0, expectedContribution - currentUserStats.totalContributed);
-  }, [expectedContribution, currentUserStats]);
-
-  // Porcentaje de progreso hacia la meta
-  const progressPercentage = useMemo(() => {
-    if (!currentUserStats || expectedContribution === 0) return 0;
-    return Math.min(100, (currentUserStats.totalContributed / expectedContribution) * 100);
-  }, [currentUserStats, expectedContribution]);
+  // Meta: su parte del presupuesto del proyecto principal + su parte de lo que
+  // costaron los demás proyectos (misma lógica que la tabla de cada proyecto).
+  // Los colaboradores no tienen meta.
+  const contributionGoal = useMemo(
+    () => (user && !isCollaborator ? computeContributionGoal(user.id, transactions, users, projects) : null),
+    [user, isCollaborator, transactions, users, projects],
+  );
+  const expectedContribution = contributionGoal?.goal ?? 0;
+  const remainingToGoal = contributionGoal?.remaining ?? 0;
+  const progressPercentage = contributionGoal?.percent ?? 0;
 
   // Sugerencia = lo que debe para quedar al día (antes sumaba un 25% de caja
   // hardcodeado que no correspondía al número real de miembros)
@@ -246,7 +223,7 @@ export default function Balance() {
             </div>
             <div>
               <h3 className="font-bold text-gray-800">Meta de Aportes</h3>
-              <p className="text-xs text-gray-500">Tu parte del presupuesto total (1/{memberCount || 4})</p>
+              <p className="text-xs text-gray-500">Tu parte de cada proyecto (1/{memberCount || 4})</p>
             </div>
           </div>
 
@@ -255,6 +232,20 @@ export default function Balance() {
               <span className="text-sm text-gray-600">Tu meta esperada:</span>
               <span className="text-lg font-bold text-gray-900">{formatCurrency(expectedContribution)}</span>
             </div>
+
+            {/* De qué se compone la meta */}
+            {contributionGoal && contributionGoal.parts.length > 0 && (
+              <div className="bg-gray-50 rounded-xl px-3 py-2 divide-y divide-gray-100">
+                {contributionGoal.parts.map((part) => (
+                  <div key={part.projectId} className="flex items-center justify-between gap-3 py-1.5 text-xs">
+                    <span className="text-gray-600 min-w-0 truncate">
+                      {part.name} <span className="text-gray-400">· {part.basis === 'budget' ? 'presupuesto' : 'lo que costó'}</span>
+                    </span>
+                    <span className="font-semibold text-gray-800 tabular-nums flex-shrink-0">{formatCurrency(part.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="flex items-center justify-between">
               <span className="text-sm text-gray-600">Has aportado:</span>
