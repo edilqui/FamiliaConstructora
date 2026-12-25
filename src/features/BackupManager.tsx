@@ -33,6 +33,7 @@ import {
   BackupData,
   ImportResult
 } from '../services/backupService';
+import { logBackupCreated } from '../services/backupLogService';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
@@ -85,12 +86,16 @@ export default function BackupManager() {
       setLastBackup(backup);
 
       const fileName = generateBackupFileName();
+      // Secundario: la copia ya está hecha aunque no se pueda anotar la fecha
+      const logCreated = () => logBackupCreated(backup.metadata.totalDocuments, user)
+        .catch((error) => console.error('Copia creada, pero no se registró la fecha:', error));
 
       // Intentar compartir primero (mejor UX en móvil)
       if (canShare) {
         const shared = await shareBackupFile(backup, fileName);
         if (shared) {
           setExportStatus('success');
+          void logCreated();
           return;
         }
       }
@@ -98,6 +103,7 @@ export default function BackupManager() {
       // Fallback: descargar directamente
       downloadBackupFile(backup, fileName);
       setExportStatus('success');
+      void logCreated();
     } catch (error) {
       setExportError((error as Error).message);
       setExportStatus('error');

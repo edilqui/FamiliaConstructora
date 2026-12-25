@@ -5,7 +5,7 @@ import { addAuditEntry } from './auditService';
 import { addDirectPayment, addTransaction } from './transactionService';
 import { diffTransaction } from '../lib/audit';
 import { buildLoanDescription } from '../lib/loans';
-import type { Transaction } from '../types';
+import type { AuditChange, Transaction } from '../types';
 
 interface Actor {
   id: string;
@@ -101,10 +101,14 @@ export const updateLoanMovement = async (before: Transaction, input: LoanInput, 
       notes: input.notes || deleteField(),
     });
   }
-  const changes = diffTransaction(before, {
+  const changes: AuditChange[] = diffTransaction(before, {
     amount: input.amount, description, date: input.date, notes: input.notes, project: before.project,
     categoryName: before.categoryName, userId: before.userId,
   });
+  if (before.lenderName !== input.lenderName) changes.push({ field: 'lenderName', from: before.lenderName ?? null, to: input.lenderName });
+  const dueBefore = before.dueDate?.toISOString() ?? null;
+  const dueAfter = input.type === 'loan' ? input.dueDate?.toISOString() ?? null : null;
+  if (dueBefore !== dueAfter) changes.push({ field: 'loanDueDate', from: dueBefore, to: dueAfter });
   if (changes.length > 0) {
     addAuditEntry(batch, {
       action: 'update',

@@ -1,5 +1,5 @@
 import { useState, FormEvent, useEffect } from 'react';
-import { X, Loader2, DollarSign, Calendar, Trash2, AlertTriangle, Clock, ChevronDown, User, Calculator } from 'lucide-react';
+import { X, Loader2, DollarSign, Calendar, Trash2, Clock, ChevronDown, User, Calculator } from 'lucide-react';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useAuthStore } from '../store/useAuthStore';
 import { addTransaction, updateTransaction, deleteTransaction, restoreTransaction, setTransactionHasReceipt } from '../services/transactionService';
@@ -9,6 +9,8 @@ import { format } from 'date-fns';
 import type { Transaction } from '../types';
 import CalculatorComponent from '../components/Calculator';
 import AmountInput from '../components/AmountInput';
+import FormError from '../components/FormError';
+import { timeForDate } from '../lib/dateInputs';
 import { useModalHistory } from '../hooks/useModalHistory';
 import { toast } from '../store/useToastStore';
 import { isCollaborator } from '../lib/roles';
@@ -216,14 +218,6 @@ export default function ContributionForm({ onClose, transactionToEdit, duplicate
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           
-          {/* Error Alert */}
-          {error && (
-            <div className="bg-red-50 text-red-600 text-sm p-4 rounded-xl flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-              <p>{error}</p>
-            </div>
-          )}
-
           {isDuplicate && (
             <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3 text-xs text-blue-800 leading-relaxed">
               Copia de <strong>{duplicateFrom?.description}</strong> con la fecha de hoy. Revisa los datos y registra.
@@ -338,7 +332,7 @@ export default function ContributionForm({ onClose, transactionToEdit, duplicate
                 <input
                   type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => { setDate(e.target.value); setTime((current) => timeForDate(e.target.value, current)); }}
                   max={format(new Date(), 'yyyy-MM-dd')}
                   className="w-full pl-10 pr-3 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-emerald-500 focus:bg-white outline-none"
                   required
@@ -376,6 +370,8 @@ export default function ContributionForm({ onClose, transactionToEdit, duplicate
                Este dinero entrará a la <strong>caja común</strong> y afectará positivamente el balance de {users.find(u => u.id === userId)?.name || 'el usuario'}.
              </p>
           </div>}
+
+          <FormError message={error} />
 
           {/* BOTONES DE ACCIÓN */}
           {!isLocked && <div className="pt-2 flex flex-col gap-3">

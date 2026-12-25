@@ -1,6 +1,7 @@
 import { useState, useEffect, FormEvent, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDashboardData } from '../hooks/useDashboardData';
+import { useAuthStore } from '../store/useAuthStore';
 import {
   FolderKanban,
   Plus,
@@ -58,6 +59,7 @@ export default function ProjectsManager() {
   const navigate = useNavigate();
   const goBack = useSmartBack('/settings');
   const { projects, users } = useDashboardData();
+  const user = useAuthStore((state) => state.user);
   const members = useMemo(() => users.filter(isMemberUser), [users]);
 
   // Estados
@@ -137,7 +139,7 @@ export default function ProjectsManager() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || !user) return;
     if (!formData.name.trim()) return showFeedback('Nombre requerido', 'error');
     if (formData.hasQuota && formData.memberIds?.length === 0) return showFeedback('Elige al menos un integrante', 'error');
 
@@ -145,11 +147,13 @@ export default function ProjectsManager() {
     try {
       if (isEditing && formData.id) {
         const { id, name, budget, status, hasQuota, memberIds } = formData;
-        await updateProject({ id, name, budget, status, hasQuota, memberIds });
+        const before = projects.find((p) => p.id === id);
+        if (!before) throw new Error('El proyecto ya no existe');
+        await updateProject(before, { name, budget, status, hasQuota, memberIds }, users, user);
         showFeedback('Proyecto actualizado', 'success');
       } else {
         const { name, budget, status, hasQuota, memberIds } = formData;
-        await createProject({ name, budget, status, hasQuota, memberIds });
+        await createProject({ name, budget, status, hasQuota, memberIds }, user);
         showFeedback('Proyecto creado', 'success');
       }
       setTimeout(handleCloseForm, 500);
@@ -167,10 +171,10 @@ export default function ProjectsManager() {
   const handleDelete = (project: Project) => setProjectToDelete(project);
 
   const confirmDelete = async () => {
-    if (!projectToDelete || loading) return;
+    if (!projectToDelete || loading || !user) return;
     setLoading(true);
     try {
-      const result = await deleteProject(projectToDelete.id);
+      const result = await deleteProject(projectToDelete, user);
       if (result.success) showFeedback(result.message, 'success');
       else showFeedback(result.message, 'error');
     } catch (error) {

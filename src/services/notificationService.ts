@@ -1,9 +1,14 @@
-import { collection, doc, query, onSnapshot, arrayUnion, serverTimestamp, getDocs, where } from 'firebase/firestore';
+import { collection, doc, query, onSnapshot, arrayUnion, serverTimestamp, getDocs, where, limit, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { addDoc, updateDoc, deleteDoc } from './firestoreWrites';
 import type { Notification, NotificationType } from '../types';
 
 const NOTIFICATIONS_COLLECTION = 'notifications';
+
+// Los avisos más viejos se borran: el detalle queda en el registro de cambios
+const KEEP_DAYS = 60;
+const PURGE_LIMIT = 400; // Firestore acepta hasta 500 escrituras por lote
+const cutoffDate = () => new Date(Date.now() - KEEP_DAYS * 86_400_000);
 
 interface CreateNotificationParams {
   type: NotificationType;
@@ -122,6 +127,27 @@ export const cleanupReadNotifications = async () => {
   }
 };
 
+let purged = false;
+
+/** Borra los avisos vencidos, una vez por cada apertura de la app */
+export const purgeOldNotifications = async () => {
+  if (purged || !navigator.onLine) return;
+  purged = true;
+  try {
+    const old = await getDocs(query(
+      collection(db, NOTIFICATIONS_COLLECTION),
+      where('createdAt', '<', cutoffDate()),
+      limit(PURGE_LIMIT),
+    ));
+    if (old.empty) return;
+    const batch = writeBatch(db);
+    old.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  } catch (error) {
+    console.error('Error al borrar avisos viejos:', error);
+  }
+};
+
 /**
  * Suscribirse a notificaciones en tiempo real
  */
@@ -130,7 +156,7 @@ export const subscribeToNotifications = (
   callback: (notifications: Notification[]) => void
 ) => {
   const notificationsRef = collection(db, NOTIFICATIONS_COLLECTION);
-  const q = query(notificationsRef);
+  const q = query(notificationsRef, where('createdAt', '>=', cutoffDate()));
 
   return onSnapshot(q, (snapshot) => {
     const notifications: Notification[] = [];

@@ -31,23 +31,33 @@ const FIELD_LABELS: Record<string, string> = {
   supplierName: 'Proveedor',
   dueDate: 'Fecha de pago',
   payableStatus: 'Estado',
+  loanDueDate: 'Devolver antes de',
+  name: 'Nombre',
+  budget: 'Presupuesto',
+  projectStatus: 'Estado',
+  hasQuota: 'Se reparte entre integrantes',
+  members: 'Integrantes',
 };
 
 const ROLE_LABELS: Record<string, string> = { member: 'Miembro', collaborator: 'Colaborador' };
 
 function describeAction(entry: AuditEntry): string {
   const kind = entry.entityType === 'payable' ? 'una cuenta por pagar'
+    : entry.entityType === 'project' ? 'un proyecto'
+    : entry.entityType === 'stage' ? 'una etapa de obra'
+    : entry.entityType === 'activity' ? 'una actividad de obra'
     : entry.transactionType === 'expense' ? 'un gasto'
     : entry.transactionType === 'loan' ? 'un préstamo'
     : entry.transactionType === 'loan_repayment' ? 'una devolución de préstamo'
     : 'un aporte';
   switch (entry.action) {
-    case 'create': return `registró ${kind}`;
+    case 'create': return `${['project', 'stage', 'activity'].includes(entry.entityType) ? 'creó' : 'registró'} ${kind}`;
     case 'update': return entry.entityType === 'commitment' ? 'cambió un compromiso de aporte' : `editó ${kind}`;
     case 'delete': return `eliminó ${kind}`;
     case 'approve': return 'aprobó a un usuario';
     case 'role_change': return 'cambió el rol de un usuario';
     case 'user_removed': return 'eliminó a un usuario';
+    case 'backup': return 'hizo una copia de seguridad';
     case 'restore': return 'restauró una copia de seguridad';
   }
 }
@@ -69,10 +79,13 @@ export default function AuditLog() {
       case 'amount':
       case 'unitPrice':
       case 'commitment':
+      case 'budget':
         return formatCurrency(Number(value));
       case 'date':
       case 'dueDate':
         return format(new Date(String(value)), 'd MMM yyyy, HH:mm', { locale: es });
+      case 'loanDueDate':
+        return format(new Date(String(value)), 'd MMM yyyy', { locale: es });
       case 'userId':
       case 'payerId':
         return users.find((u) => u.id === value)?.name ?? 'Usuario';
@@ -99,7 +112,7 @@ export default function AuditLog() {
           </button>
           <div>
             <h1 className="text-lg lg:text-xl font-bold text-gray-900">Registro de cambios</h1>
-            <p className="text-xs text-gray-500">Quién registró, editó o eliminó cada movimiento</p>
+            <p className="text-xs text-gray-500">Quién cambió cada movimiento, proyecto o presupuesto</p>
           </div>
         </div>
       </header>

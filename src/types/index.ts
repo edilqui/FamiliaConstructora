@@ -154,7 +154,7 @@ export interface SiteLogEntry {
 }
 
 // --- REGISTRO DE CAMBIOS ---
-export type AuditAction = 'create' | 'update' | 'delete' | 'approve' | 'role_change' | 'user_removed' | 'restore';
+export type AuditAction = 'create' | 'update' | 'delete' | 'approve' | 'role_change' | 'user_removed' | 'restore' | 'backup';
 
 export interface AuditChange {
   field: string;
@@ -165,7 +165,7 @@ export interface AuditChange {
 export interface AuditEntry {
   id: string;
   action: AuditAction;
-  entityType: 'transaction' | 'user' | 'backup' | 'commitment' | 'payable';
+  entityType: 'transaction' | 'user' | 'backup' | 'commitment' | 'payable' | 'project' | 'stage' | 'activity';
   entityId: string;
   summary: string; // Descripción del movimiento o nombre del usuario afectado
   transactionType: TransactionType | null;

@@ -87,10 +87,10 @@ function EstimateEditor({ estimate, history, activities, canEdit, onClose }: Edi
   };
 
   const applyBudget = async () => {
-    if (!activity || saving) return;
+    if (!activity || saving || !user) return;
     setSaving(true);
     try {
-      await updateActivity(activity.id, { estimatedBudget: Math.round(totals.total) });
+      await updateActivity(activity.id, { estimatedBudget: Math.round(totals.total) }, { name: activity.name, from: activity.estimatedBudget ?? 0, actor: user });
       toast(`Presupuesto de ${activity.name} actualizado`);
     } catch (err) {
       console.error('Error al actualizar el presupuesto:', err);

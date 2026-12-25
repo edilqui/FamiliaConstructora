@@ -1,6 +1,7 @@
-import { collection, doc, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, getDocs, query, where, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
-import { addDoc, updateDoc, deleteDoc } from './firestoreWrites';
+import { addDoc, commitBatch, deleteDoc } from './firestoreWrites';
+import { addAuditEntry } from './auditService';
 import type { StageStatus } from '../types';
 
 interface CreateStageParams {
@@ -22,11 +23,26 @@ export const createStage = async (params: CreateStageParams): Promise<string> =>
 export const updateStage = async (
   id: string,
   params: Partial<CreateStageParams> & { completedAt?: Date | null },
+  // Para dejar en el registro quién cambió el presupuesto
+  budgetChange?: { name: string; from: number; actor: { id: string; name: string } },
 ): Promise<void> => {
-  await updateDoc(doc(db, 'stages', id), {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'stages', id), {
     ...params,
     updatedAt: serverTimestamp(),
   });
+  if (budgetChange && params.estimatedBudget !== undefined && params.estimatedBudget !== budgetChange.from) {
+    addAuditEntry(batch, {
+      action: 'update',
+      entityType: 'stage',
+      entityId: id,
+      summary: budgetChange.name,
+      changes: [{ field: 'budget', from: budgetChange.from, to: params.estimatedBudget }],
+      actorId: budgetChange.actor.id,
+      actorName: budgetChange.actor.name,
+    });
+  }
+  await commitBatch(batch);
 };
 
 export const deleteStage = async (

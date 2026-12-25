@@ -137,6 +137,7 @@ export default function Loans() {
                     </p>
                     <p className="text-xs text-gray-500 truncate">
                       {format(t.date, "d MMM yyyy", { locale: es })}
+                      {isLoan && t.dueDate && ` · devolver antes del ${format(t.dueDate, 'd MMM yyyy', { locale: es })}`}
                       {t.notes && ` · ${t.notes}`}
                     </p>
                   </div>

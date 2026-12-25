@@ -1,7 +1,9 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { format } from 'date-fns';
-import { AlertTriangle, Calendar, Check, Clock, HandCoins, Loader2, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react';
+import { Calendar, Check, Clock, HandCoins, Loader2, Trash2, Undo2, UserRound, Wallet, X } from 'lucide-react';
 import AmountInput from './AmountInput';
+import FormError from './FormError';
+import { timeForDate } from '../lib/dateInputs';
 import ConfirmDialog from './ConfirmDialog';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useModalHistory } from '../hooks/useModalHistory';
@@ -197,13 +199,6 @@ export default function LoanForm({ type, onClose, editing, duplicateFrom, lender
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-5">
-            {error && (
-              <div className="bg-red-50 text-red-600 text-sm p-4 rounded-xl flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-                <p>{error}</p>
-              </div>
-            )}
-
             <div>
               <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1">
                 {isRepayment ? 'Monto que se devuelve' : 'Monto prestado'}
@@ -381,7 +376,7 @@ export default function LoanForm({ type, onClose, editing, duplicateFrom, lender
                   <input
                     type="date"
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => { setDate(e.target.value); setTime((current) => timeForDate(e.target.value, current)); }}
                     max={toDateInput(new Date())}
                     required
                     className="w-full pl-10 pr-3 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:bg-white outline-none"
@@ -433,6 +428,8 @@ export default function LoanForm({ type, onClose, editing, duplicateFrom, lender
                   : 'La plata sale de la caja común. No es un gasto de la obra ni cambia el balance de nadie.'
                 : 'La plata entra a la caja común como deuda del grupo. No es un aporte de nadie.'}
             </p>
+
+            <FormError message={error} />
 
             <div className="pt-1 flex flex-col gap-3">
               <button

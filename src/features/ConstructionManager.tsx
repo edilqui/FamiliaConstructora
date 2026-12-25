@@ -92,7 +92,8 @@ const defaultActivityForm = (): ActivityFormData => ({ name: '', estimatedBudget
 
 export default function ConstructionManager() {
   const navigate = useNavigate();
-  const canEdit = useAuthStore((state) => state.user?.role !== 'collaborator');
+  const user = useAuthStore((state) => state.user);
+  const canEdit = user?.role !== 'collaborator';
   const { stages, activities, loading } = useConstructionData();
   const { projects, transactions, loading: dataLoading } = useDashboardData();
 
@@ -201,7 +202,7 @@ export default function ConstructionManager() {
           estimatedBudget: budget,
           status: stageForm.status,
           completedAt: stageForm.status === 'completed' ? new Date() : null,
-        });
+        }, user ? { name: stageForm.name.trim(), from: editingStage.estimatedBudget ?? 0, actor: user } : undefined);
       } else {
         const order = await getNextStageOrder();
         await createStage({
@@ -282,7 +283,7 @@ export default function ConstructionManager() {
           plannedStart: activityForm.plannedStart || null,
           plannedEnd: activityForm.plannedEnd || null,
           completedAt: activityForm.status === 'completed' ? new Date() : null,
-        });
+        }, user ? { name: activityForm.name.trim(), from: editingActivity.estimatedBudget ?? 0, actor: user } : undefined);
       } else {
         const order = await getNextActivityOrder(activityStageId);
         await createActivity({

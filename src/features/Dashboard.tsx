@@ -12,6 +12,7 @@ import TransactionForm from './TransactionForm';
 import ContributionForm from './ContributionForm';
 import InitializeDataPanel from '../components/InitializeDataPanel';
 import NotificationButton from '../components/NotificationButton';
+import BackupReminder from '../components/BackupReminder';
 import CommitmentCard from '../components/CommitmentCard';
 import { useAuthStore } from '../store/useAuthStore';
 import { format, endOfMonth, startOfMonth, subMonths } from 'date-fns';
@@ -116,6 +117,8 @@ export default function Dashboard() {
       <div style={{ height: spacerHeight }} />
 
       <div className="px-4 lg:px-8 pt-6 space-y-6 max-w-7xl mx-auto">
+
+        {currentUser?.role !== 'collaborator' && <BackupReminder />}
 
         {/* ── 1. TARJETA PRINCIPAL CAJA ── */}
         <div className="relative overflow-hidden rounded-3xl bg-gray-900 text-white shadow-2xl p-6">

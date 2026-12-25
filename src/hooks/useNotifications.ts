@@ -4,7 +4,8 @@ import {
   subscribeToNotifications,
   markNotificationAsRead,
   markAllNotificationsAsRead,
-  cleanupReadNotifications
+  cleanupReadNotifications,
+  purgeOldNotifications
 } from '../services/notificationService';
 import type { Notification } from '../types';
 
@@ -27,6 +28,8 @@ export const useNotifications = () => {
       setNotifications(newNotifications);
       setLoading(false);
     });
+
+    void purgeOldNotifications();
 
     // Cleanup subscription
     return () => {

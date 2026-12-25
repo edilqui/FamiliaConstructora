@@ -17,6 +17,8 @@ import CalculatorComponent from '../components/Calculator';
 import CategorySelector from '../components/CategorySelector';
 import ActivitySelector from '../components/ActivitySelector';
 import AmountInput from '../components/AmountInput';
+import FormError from '../components/FormError';
+import { timeForDate } from '../lib/dateInputs';
 import { useModalHistory } from '../hooks/useModalHistory';
 import { toast } from '../store/useToastStore';
 
@@ -413,14 +415,6 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
 
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           
-          {/* Alerta de Error */}
-          {error && (
-            <div className="bg-red-50 text-red-600 text-sm p-4 rounded-xl flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-              <p>{error}</p>
-            </div>
-          )}
-
           {isDuplicate && (
             <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3 text-xs text-blue-800 leading-relaxed">
               Copia de <strong>{duplicateFrom?.description}</strong> con la fecha de hoy. Revisa los datos y registra.
@@ -763,7 +757,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
                 <input
                   type="date"
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => { setDate(e.target.value); setTime((current) => timeForDate(e.target.value, current)); }}
                   max={format(new Date(), 'yyyy-MM-dd')}
                   className="w-full pl-10 pr-3 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-red-500 focus:bg-white outline-none"
                   required
@@ -785,6 +779,8 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
               </div>
             </div>
           </div>
+
+          <FormError message={error} />
 
           {/* BOTONES DE ACCIÓN */}
           {similarExpense && (
