@@ -59,6 +59,8 @@ export interface Transaction {
   lenderUserId?: string | null; // Si quien prestó usa la app
   dueDate?: Date | null; // Fecha acordada para devolver (opcional, solo préstamos)
   workerId?: string; // Pago o adelanto a un trabajador: se descuenta de lo que se le debe
+  // Pagos de antes de llevar los días: a quién fueron. Son historial, no cuentan en el saldo
+  workerShares?: { workerId: string; amount: number }[];
   forgiven?: boolean; // Devolución que no salió de la caja: el saldo se perdonó y pasó a ser aporte
   createdAt: Date;
 }

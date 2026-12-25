@@ -36,6 +36,7 @@ export interface WorkerSummary {
   balance: number; // Positivo: se le debe. Negativo: recibió por adelantado
   owedDays: WorkDay[]; // Los pagos cubren primero lo más antiguo
   payments: Transaction[]; // Más recientes primero
+  history: { transaction: Transaction; amount: number }[]; // Pagos de antes de llevar los días
 }
 
 export function summarizeWorker(worker: Worker, workDays: WorkDay[], transactions: Transaction[]): WorkerSummary {
@@ -45,6 +46,13 @@ export function summarizeWorker(worker: Worker, workDays: WorkDay[], transaction
   const payments = transactions
     .filter((t) => t.type === 'expense' && t.workerId === worker.id)
     .sort((a, b) => b.date.getTime() - a.date.getTime());
+  const history = transactions
+    .flatMap((t) => {
+      const share = t.type === 'expense' ? t.workerShares?.find((s) => s.workerId === worker.id) : undefined;
+      // Si fue de una sola persona vale el monto actual, por si luego se corrige el gasto
+      return share ? [{ transaction: t, amount: t.workerShares!.length === 1 ? t.amount : share.amount }] : [];
+    })
+    .sort((a, b) => b.transaction.date.getTime() - a.transaction.date.getTime());
   const earned = days.reduce((s, d) => s + dayTotal(d), 0);
   const paid = payments.reduce((s, t) => s + t.amount, 0);
 
@@ -54,7 +62,7 @@ export function summarizeWorker(worker: Worker, workDays: WorkDay[], transaction
     covered = Math.max(0, covered - dayTotal(d));
     return !isPaid;
   });
-  return { worker, earned, paid, balance: earned - paid, owedDays, payments };
+  return { worker, earned, paid, balance: earned - paid, owedDays, payments, history };
 }
 
 export interface CrewSummary {

@@ -40,6 +40,14 @@ describe('lo que se le debe a un trabajador', () => {
   });
 });
 
+it('los pagos viejos se ven en el historial, pero no cambian lo que se debe', () => {
+  const both = tx({ amount: 100000, workerShares: [{ workerId: 'dago', amount: 50000 }, { workerId: 'jon', amount: 50000 }] });
+  const corrected = tx({ amount: 80000, workerShares: [{ workerId: 'dago', amount: 60000 }] });
+  const s = summarizeWorker(worker(), week, [both, corrected]);
+  expect(s).toMatchObject({ paid: 0, balance: 340000 });
+  expect(s.history.map((h) => h.amount).sort()).toEqual([50000, 80000]);
+});
+
 it('distingue los días sin anotar: solo lunes a viernes ya pasados, desde que empezó', () => {
   const now = new Date(2026, 11, 29, 8);
   expect(unmarkedDays(worker(), week.slice(0, 3), now)).toEqual(['2026-12-24', '2026-12-25', '2026-12-28']);

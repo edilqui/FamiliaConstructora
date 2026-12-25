@@ -43,6 +43,7 @@ export default function Workers() {
   const today = dayKey(new Date());
   const [monday, setMonday] = useState(() => weekOf(new Date())[0]);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -122,9 +123,9 @@ export default function Workers() {
   };
 
   const renderDetails = (summary: WorkerSummary) => {
-    const { worker, owedDays, payments } = summary;
+    const { worker, owedDays, payments, history } = summary;
     const undated = workDays.filter((d) => d.workerId === worker.id && d.status === 'undated');
-    const untouched = payments.length === 0 && !workDays.some((d) => d.workerId === worker.id);
+    const untouched = payments.length === 0 && history.length === 0 && !workDays.some((d) => d.workerId === worker.id);
     return (
       <div className="border-t border-gray-100 p-4 space-y-4 text-sm">
         {owedDays.length > 0 && (
@@ -155,6 +156,31 @@ export default function Workers() {
           ))}
           {payments.length > 10 && <p className="text-xs text-gray-500">Los anteriores están en Movimientos.</p>}
         </div>
+        {history.length > 0 && (
+          <div>
+            <button onClick={() => setShowHistory(!showHistory)} aria-expanded={showHistory} className="w-full min-h-11 flex items-center justify-between gap-3 text-left">
+              <span>
+                <span className="block font-bold text-gray-700">Historial anterior</span>
+                <span className="block text-xs text-gray-500">{history.length} {history.length === 1 ? 'pago' : 'pagos'} de antes de llevar los días</span>
+              </span>
+              <span className="flex items-center gap-1 font-bold tabular-nums">
+                {formatCurrency(history.reduce((s, h) => s + h.amount, 0))}
+                <ChevronDown className={cn('w-4 h-4 text-gray-400 transition-transform', showHistory && 'rotate-180')} />
+              </span>
+            </button>
+            {showHistory && history.map(({ transaction: t, amount }) => (
+              <button key={t.id} disabled={!canEdit} onClick={() => setDialog({ kind: 'payment', transaction: t })} className="w-full min-h-11 flex items-center justify-between gap-3 text-left">
+                <span className="min-w-0">
+                  <span className="block text-gray-800 truncate">{t.description}</span>
+                  <span className="block text-xs text-gray-500">
+                    {format(t.date, 'd MMM yyyy', { locale: es })}{amount !== t.amount && ` · su parte de ${formatCurrency(t.amount)}`}
+                  </span>
+                </span>
+                <span className="font-bold tabular-nums">{formatCurrency(amount)}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {canEdit && (
           <div className="flex flex-wrap gap-2">
             <button onClick={() => setDialog({ kind: 'worker', editing: worker })} className="min-h-11 px-4 bg-gray-100 text-gray-700 rounded-xl font-semibold">Editar</button>
@@ -174,7 +200,7 @@ export default function Workers() {
     const isPaid = worker.kind === 'paid';
     return (
       <div key={worker.id} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <button onClick={() => setExpanded(isOpen ? null : worker.id)} aria-expanded={isOpen} className="w-full px-4 pt-4 pb-2 flex items-start justify-between gap-3 text-left">
+        <button onClick={() => { setExpanded(isOpen ? null : worker.id); setShowHistory(false); }} aria-expanded={isOpen} className="w-full px-4 pt-4 pb-2 flex items-start justify-between gap-3 text-left">
           <span className="min-w-0">
             <span className="block font-bold text-gray-900 truncate">{worker.name}</span>
             <span className="block text-xs text-gray-500">{formatCurrency(rateOn(worker.rates, today))} por día</span>
