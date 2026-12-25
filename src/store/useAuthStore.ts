@@ -11,21 +11,30 @@ interface AuthState {
   firebaseUser: FirebaseUser | null;
   loading: boolean;
   initialized: boolean;
+  connectionError: boolean; // No se pudo cargar la cuenta al abrir la app
   isPendingApproval: boolean; // Nuevo: indica si el usuario está pendiente de aprobación
   login: () => Promise<void>;
   logout: () => Promise<void>;
   initialize: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+// Pasado este tiempo sin respuesta se ofrece reintentar, en vez de cargar para siempre
+const START_LIMIT_MS = 15_000;
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   firebaseUser: null,
   loading: true,
   initialized: false,
+  connectionError: false,
   isPendingApproval: false,
 
   initialize: () => {
-    onAuthStateChanged(auth, async (firebaseUser) => {
+    setTimeout(() => {
+      if (!get().initialized) set({ connectionError: true });
+    }, START_LIMIT_MS);
+
+    const loadUser = async (firebaseUser: FirebaseUser | null) => {
       if (firebaseUser) {
         // Obtener o crear el documento del usuario en Firestore
         const userRef = doc(db, 'users', firebaseUser.uid);
@@ -64,6 +73,7 @@ export const useAuthStore = create<AuthState>((set) => ({
             user,
             loading: false,
             initialized: true,
+            connectionError: false,
             isPendingApproval: !user.approved
           });
         } else {
@@ -86,6 +96,7 @@ export const useAuthStore = create<AuthState>((set) => ({
             user: newUser,
             loading: false,
             initialized: true,
+            connectionError: false,
             isPendingApproval: true // Nuevo usuario está pendiente
           });
         }
@@ -95,9 +106,17 @@ export const useAuthStore = create<AuthState>((set) => ({
           user: null,
           loading: false,
           initialized: true,
+          connectionError: false,
           isPendingApproval: false
         });
       }
+    };
+
+    onAuthStateChanged(auth, (firebaseUser) => {
+      loadUser(firebaseUser).catch((error) => {
+        console.error('Error al cargar la cuenta:', error);
+        set({ connectionError: true, initialized: false, loading: false });
+      });
     });
   },
 

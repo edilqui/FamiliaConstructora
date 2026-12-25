@@ -1,17 +1,6 @@
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  onSnapshot,
-  arrayUnion,
-  serverTimestamp,
-  getDocs,
-  where
-} from 'firebase/firestore';
+import { collection, doc, query, onSnapshot, arrayUnion, serverTimestamp, getDocs, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { addDoc, updateDoc, deleteDoc } from './firestoreWrites';
 import type { Notification, NotificationType } from '../types';
 
 const NOTIFICATIONS_COLLECTION = 'notifications';

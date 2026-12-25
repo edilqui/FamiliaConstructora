@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, query } from 'firebase/firestore';
 import { auth, db } from '../config/firebase';
 import { User, Project, Category, Transaction, DashboardData, UserStats, ProjectStats } from '../types';
 import { toast } from '../store/useToastStore';
 import { cashEffect } from '../lib/loans';
+import { withCurrentNames } from '../lib/currentNames';
 
 // Al cerrar sesión Firestore corta las suscripciones: eso no es un error para el usuario
 const notifyLoadError = () => {
@@ -14,7 +15,9 @@ export const useDashboardData = (): DashboardData & { loading: boolean } => {
   const [users, setUsers] = useState<User[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [storedTransactions, setTransactions] = useState<Transaction[]>([]);
+  const [stages, setStages] = useState<{ id: string; name: string }[]>([]);
+  const [activities, setActivities] = useState<{ id: string; name: string }[]>([]);
   const [usersLoaded, setUsersLoaded] = useState(false);
   const [transactionsLoaded, setTransactionsLoaded] = useState(false);
 
@@ -88,13 +91,30 @@ export const useDashboardData = (): DashboardData & { loading: boolean } => {
       notifyLoadError();
     });
 
+    // Etapas y actividades: solo para mostrar su nombre actual en los movimientos
+    const subscribeNames = (name: string, set: (items: { id: string; name: string }[]) => void) =>
+      onSnapshot(
+        collection(db, name),
+        (snapshot) => set(snapshot.docs.map((d) => ({ id: d.id, name: d.data().name }))),
+        (error) => console.error(`Error al cargar ${name}:`, error),
+      );
+    const unsubStages = subscribeNames('stages', setStages);
+    const unsubActivities = subscribeNames('activities', setActivities);
+
     return () => {
+      unsubStages();
+      unsubActivities();
       unsubUsers();
       unsubProjects();
       unsubCategories();
       unsubTransactions();
     };
   }, []);
+
+  const transactions = useMemo(
+    () => withCurrentNames(storedTransactions, { projects, categories, stages, activities }),
+    [storedTransactions, projects, categories, stages, activities],
+  );
 
   // Calcular total de aportes
   const totalContributions = transactions

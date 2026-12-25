@@ -1,8 +1,6 @@
-import {
-  collection, addDoc, updateDoc, deleteDoc, doc,
-  getDocs, query, where, serverTimestamp,
-} from 'firebase/firestore';
+import { collection, doc, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { addDoc, updateDoc, deleteDoc } from './firestoreWrites';
 import type { StageStatus } from '../types';
 
 interface CreateStageParams {

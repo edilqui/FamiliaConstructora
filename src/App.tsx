@@ -25,7 +25,7 @@ import SiteLog from './features/SiteLog';
 import ActivityDetail from './features/ActivityDetail';
 import PendingApproval from './features/PendingApproval';
 import Login from './features/Login';
-import { Loader2 } from 'lucide-react';
+import { Loader2, WifiOff } from 'lucide-react';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading, initialized, isPendingApproval } = useAuthStore();
@@ -60,11 +60,29 @@ function MemberRoute({ children }: { children: React.ReactNode }) {
 
 function App() {
   const initialize = useAuthStore((state) => state.initialize);
-  const { user, initialized, isPendingApproval } = useAuthStore();
+  const { user, initialized, isPendingApproval, connectionError } = useAuthStore();
 
   useEffect(() => {
     initialize();
   }, [initialize]);
+
+  if (!initialized && connectionError) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-8 text-center bg-gray-50">
+        <WifiOff className="w-10 h-10 text-gray-400" />
+        <div>
+          <h1 className="text-lg font-bold text-gray-900">No pudimos abrir tu cuenta</h1>
+          <p className="text-sm text-gray-600 mt-1">Revisa tu internet y vuelve a intentarlo. Tus datos están a salvo.</p>
+        </div>
+        <button
+          onClick={() => window.location.reload()}
+          className="min-h-11 px-6 bg-blue-600 text-white font-bold rounded-xl"
+        >
+          Reintentar
+        </button>
+      </div>
+    );
+  }
 
   if (!initialized) {
     return (

@@ -6,6 +6,7 @@ import {
   FolderKanban, Receipt, ArrowDownCircle, Loader2
 } from 'lucide-react';
 import { cn, formatCurrency } from '../lib/utils';
+import { parseLocalDate } from '../lib/financeFilters';
 import { useScrollAwareHeader } from '../hooks/useScrollAwareHeader';
 import { useSmartBack } from '../hooks/useSmartBack';
 import { format } from 'date-fns';
@@ -279,7 +280,7 @@ export default function ProjectExpenses() {
                     style={{ top: headerHidden ? 0 : spacerHeight }}
                     className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 ml-1 sticky z-20 bg-gray-50/95 backdrop-blur-sm py-1.5 transition-[top] duration-300 ease-in-out"
                   >
-                    {format(new Date(dateKey), "EEEE, d 'de' MMMM", { locale: es })}
+                    {format(parseLocalDate(dateKey)!, "EEEE, d 'de' MMMM", { locale: es })}
                   </h3>
                   
                   <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">

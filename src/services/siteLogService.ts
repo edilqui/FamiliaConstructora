@@ -1,5 +1,6 @@
 import { collection, doc, getDoc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { commitBatch } from './firestoreWrites';
 import type { SiteLogEntry } from '../types';
 
 const LOG_COLLECTION = 'siteLog';
@@ -45,7 +46,7 @@ export const addSiteLogEntry = async ({ photo, ...entry }: NewSiteLogEntry): Pro
   const batch = writeBatch(db);
   batch.set(ref, { ...entry, hasPhoto: !!photo, createdAt: serverTimestamp() });
   if (photo) batch.set(doc(db, PHOTOS_COLLECTION, ref.id), { image: photo });
-  await batch.commit();
+  await commitBatch(batch);
 };
 
 export const getSiteLogPhoto = async (entryId: string): Promise<string | null> => {
@@ -57,5 +58,5 @@ export const deleteSiteLogEntry = async (entryId: string): Promise<void> => {
   const batch = writeBatch(db);
   batch.delete(doc(db, LOG_COLLECTION, entryId));
   batch.delete(doc(db, PHOTOS_COLLECTION, entryId));
-  await batch.commit();
+  await commitBatch(batch);
 };

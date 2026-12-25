@@ -1,5 +1,6 @@
 import { collection, doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { commitBatch } from './firestoreWrites';
 import { addAuditEntry } from './auditService';
 import type { Commitment, CommitmentPeriod } from '../types';
 
@@ -35,5 +36,5 @@ export const saveCommitment = async ({ userId, userName, periods, fromAmount, to
     actorId: actor.id,
     actorName: actor.name,
   });
-  await batch.commit();
+  await commitBatch(batch);
 };

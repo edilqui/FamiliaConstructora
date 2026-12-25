@@ -1,5 +1,6 @@
 import { deleteField, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { commitBatch } from './firestoreWrites';
 import { addAuditEntry } from './auditService';
 import { addDirectPayment, addTransaction } from './transactionService';
 import { diffTransaction } from '../lib/audit';
@@ -117,7 +118,7 @@ export const updateLoanMovement = async (before: Transaction, input: LoanInput, 
       actorName: actor.name,
     });
   }
-  await batch.commit();
+  await commitBatch(batch);
 };
 
 /**

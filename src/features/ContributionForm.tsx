@@ -2,7 +2,7 @@ import { useState, FormEvent, useEffect } from 'react';
 import { X, Loader2, DollarSign, Calendar, Trash2, AlertTriangle, Clock, ChevronDown, User, Calculator } from 'lucide-react';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useAuthStore } from '../store/useAuthStore';
-import { addTransaction, updateTransaction, deleteTransaction, setTransactionHasReceipt } from '../services/transactionService';
+import { addTransaction, updateTransaction, deleteTransaction, restoreTransaction, setTransactionHasReceipt } from '../services/transactionService';
 import { saveReceipt, deleteReceipt } from '../services/receiptService';
 import ReceiptField, { useReceiptField } from '../components/ReceiptField';
 import { format } from 'date-fns';
@@ -74,8 +74,8 @@ export default function ContributionForm({ onClose, transactionToEdit, duplicate
     if (!transactionToEdit || !currentUser || isLocked) return;
     setLoading(true);
     try {
-      const deleted = transactionToEdit; // Copia para poder deshacer
-      await deleteTransaction({
+      const deleted = transactionToEdit;
+      const removed = await deleteTransaction({
         id: deleted.id,
         deletedBy: currentUser.id,
         deletedByName: currentUser.name,
@@ -86,20 +86,8 @@ export default function ContributionForm({ onClose, transactionToEdit, duplicate
       toast('Aporte eliminado', {
         actionLabel: 'Deshacer',
         onAction: () => {
-          addTransaction({
-            amount: deleted.amount,
-            project: deleted.project,
-            type: deleted.type,
-            projectId: deleted.projectId,
-            categoryId: deleted.categoryId,
-            categoryName: deleted.categoryName,
-            userId: deleted.userId,
-            registeredBy: currentUser.id,
-            registeredByName: currentUser.name,
-            description: deleted.description,
-            notes: deleted.notes,
-            date: deleted.date,
-          }).then(() => toast('Aporte restaurado'))
+          restoreTransaction(removed, currentUser)
+            .then(() => toast('Aporte restaurado'))
             .catch(() => toast('No se pudo restaurar el aporte', { type: 'error' }));
         },
       });

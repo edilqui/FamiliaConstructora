@@ -1,5 +1,6 @@
 import { collection, deleteField, doc, onSnapshot, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { commitBatch } from './firestoreWrites';
 import { addAuditEntry } from './auditService';
 import type { AuditChange, Payable } from '../types';
 
@@ -66,7 +67,7 @@ export const createPayable = async (input: PayableInput, actor: Actor): Promise<
     action: 'create',
     changes: [{ field: 'supplierName', from: null, to: input.supplierName }],
   });
-  await batch.commit();
+  await commitBatch(batch);
 };
 
 export const updatePayable = async (before: Payable, input: PayableInput, actor: Actor): Promise<void> => {
@@ -83,7 +84,7 @@ export const updatePayable = async (before: Payable, input: PayableInput, actor:
   if (changes.length > 0) {
     addAuditEntry(batch, { ...entryBase(before.id, input.description, input.amount, actor), action: 'update', changes });
   }
-  await batch.commit();
+  await commitBatch(batch);
 };
 
 export const deletePayable = async (payable: Payable, actor: Actor): Promise<void> => {
@@ -94,7 +95,7 @@ export const deletePayable = async (payable: Payable, actor: Actor): Promise<voi
     action: 'delete',
     changes: [{ field: 'supplierName', from: payable.supplierName, to: null }],
   });
-  await batch.commit();
+  await commitBatch(batch);
 };
 
 export const markPayablePaid = async (payable: Payable, transactionId: string, actor: Actor): Promise<void> => {
@@ -109,7 +110,7 @@ export const markPayablePaid = async (payable: Payable, transactionId: string, a
     action: 'update',
     changes: [{ field: 'payableStatus', from: 'Pendiente', to: 'Pagada' }],
   });
-  await batch.commit();
+  await commitBatch(batch);
 };
 
 // Volver a pendiente no toca el gasto: si también sobra, se elimina en Movimientos
@@ -125,5 +126,5 @@ export const reopenPayable = async (payable: Payable, actor: Actor): Promise<voi
     action: 'update',
     changes: [{ field: 'payableStatus', from: 'Pagada', to: 'Pendiente' }],
   });
-  await batch.commit();
+  await commitBatch(batch);
 };

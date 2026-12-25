@@ -3,13 +3,14 @@ import { X, Loader2, Receipt, Calendar, Trash2, AlertTriangle, Wallet, Clock, Ch
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useConstructionData } from '../hooks/useConstructionData';
 import { useAuthStore } from '../store/useAuthStore';
-import { addTransaction, addDirectPayment, updateTransaction, deleteTransaction, setTransactionHasReceipt } from '../services/transactionService';
+import { addTransaction, addDirectPayment, updateTransaction, deleteTransaction, restoreTransaction, setTransactionHasReceipt } from '../services/transactionService';
 import { buildDirectPaymentDescription } from '../lib/directPayments';
 import { buildLoanDescription, lenderKey, summarizeLoans } from '../lib/loans';
 import { saveReceipt, deleteReceipt } from '../services/receiptService';
 import ReceiptField, { useReceiptField } from '../components/ReceiptField';
 import { compressImageToDataUrl } from '../lib/imageCompression';
 import { formatCurrency, cn } from '../lib/utils';
+import { findSimilarExpense } from '../lib/duplicates';
 import { format } from 'date-fns';
 import type { Transaction } from '../types';
 import CalculatorComponent from '../components/Calculator';
@@ -81,6 +82,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
     .slice(0, 6);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [similarExpense, setSimilarExpense] = useState<Transaction | null>(null); // Posible repetido
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
 
@@ -102,6 +104,9 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
   // El atrás del sistema cierra el formulario (y primero la confirmación de borrado)
   useModalHistory(true, onClose);
   useModalHistory(showDeleteConfirm, () => setShowDeleteConfirm(false));
+
+  // El aviso de repetido vale para lo que se intentó guardar: si cambia, se vuelve a revisar
+  useEffect(() => setSimilarExpense(null), [amount, description, projectId, date, time]);
 
   // Calcular monto automáticamente en modo detallado
   useEffect(() => {
@@ -149,9 +154,8 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
     setLoading(true);
     try {
       const selectedProject = projects.find(p => p.id === transactionToEdit.projectId);
-      const deleted = transactionToEdit; // Copia para poder deshacer
-      const deletedContribution = linkedContribution;
-      await deleteTransaction({
+      const deleted = transactionToEdit;
+      const removed = await deleteTransaction({
         id: deleted.id,
         deletedBy: user.id,
         deletedByName: user.name,
@@ -160,49 +164,10 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
         linkedTransactionId: deleted.linkedTransactionId,
         before: deleted,
       });
-      toast(linkedLoan ? 'Gasto y préstamo vinculado eliminados' : deletedContribution ? 'Gasto y aporte vinculado eliminados' : 'Gasto eliminado', {
+      toast(linkedLoan ? 'Gasto y préstamo vinculado eliminados' : linkedContribution ? 'Gasto y aporte vinculado eliminados' : 'Gasto eliminado', {
         actionLabel: 'Deshacer',
         onAction: () => {
-          const restoredExpense = {
-            amount: deleted.amount,
-            project: deleted.project,
-            type: deleted.type,
-            projectId: deleted.projectId,
-            categoryId: deleted.categoryId,
-            categoryName: deleted.categoryName,
-            userId: deleted.userId,
-            registeredBy: user.id,
-            registeredByName: user.name,
-            description: deleted.description,
-            notes: deleted.notes,
-            quantity: deleted.quantity,
-            unitPrice: deleted.unitPrice,
-            date: deleted.date,
-            activityId: deleted.activityId,
-            activityName: deleted.activityName,
-            stageId: deleted.stageId,
-            stageName: deleted.stageName,
-          };
-          const restored = deletedContribution
-            ? addDirectPayment(restoredExpense, {
-                amount: deletedContribution.amount,
-                project: deletedContribution.project,
-                type: deletedContribution.type,
-                projectId: deletedContribution.projectId,
-                categoryId: deletedContribution.categoryId,
-                categoryName: deletedContribution.categoryName,
-                userId: deletedContribution.userId,
-                registeredBy: user.id,
-                registeredByName: user.name,
-                description: deletedContribution.description,
-                notes: deletedContribution.notes,
-                date: deletedContribution.date,
-                lenderName: deletedContribution.lenderName,
-                lenderUserId: deletedContribution.lenderUserId,
-                dueDate: deletedContribution.dueDate,
-              })
-            : addTransaction(restoredExpense);
-          restored
+          restoreTransaction(removed, user)
             .then(() => toast('Gasto restaurado'))
             .catch(() => toast('No se pudo restaurar el gasto', { type: 'error' }));
         },
@@ -216,10 +181,15 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
     }
   };
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    save(false);
+  };
+
+  const save = async (acceptSimilar: boolean) => {
     if (loading) return;
     setError('');
+    setSimilarExpense(null);
 
     if (!user) return setError('Debes iniciar sesión');
     if (waitingForLinkedData) return setError('Cargando datos del pago. Intenta en un momento.');
@@ -253,6 +223,14 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
       let savedId = transactionToEdit?.id ?? '';
 
       const expenseDescription = description || `Gasto en ${selectedProject?.name}`;
+
+      if (!isEditMode && !acceptSimilar) {
+        const similar = findSimilarExpense({ amount: amountValue, description: expenseDescription, projectId, date: transactionDate }, transactions);
+        if (similar) {
+          setLoading(false);
+          return setSimilarExpense(similar);
+        }
+      }
 
       if (isEditMode && transactionToEdit) {
         await updateTransaction({
@@ -809,7 +787,25 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
           </div>
 
           {/* BOTONES DE ACCIÓN */}
-          <div className="pt-2 flex flex-col gap-3">
+          {similarExpense && (
+            <div role="alert" className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-3">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                <p className="text-sm text-amber-900 leading-relaxed">
+                  Ya hay un gasto igual: <strong>{similarExpense.description}</strong> por <strong>{formatCurrency(similarExpense.amount)}</strong>, del {format(similarExpense.date, 'dd/MM/yyyy')} a las {format(similarExpense.date, 'HH:mm')}, registrado por {users.find((u) => u.id === similarExpense.registeredBy)?.name ?? 'otra persona'}. ¿Es otro gasto distinto?
+                </p>
+              </div>
+              <div className="flex gap-3">
+                <button type="button" onClick={onClose} className="flex-1 min-h-11 bg-white border border-amber-300 text-amber-900 text-sm font-bold rounded-xl">
+                  No, está repetido
+                </button>
+                <button type="button" onClick={() => save(true)} className="flex-1 min-h-11 bg-amber-600 text-white text-sm font-bold rounded-xl">
+                  Sí, registrar
+                </button>
+              </div>
+            </div>
+          )}
+          <div className={cn('pt-2 flex-col gap-3', similarExpense ? 'hidden' : 'flex')}>
             <button
               type="submit"
               disabled={loading}
@@ -840,7 +836,7 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
               </div>
               <h3 className="text-xl font-bold text-gray-900">¿Eliminar gasto?</h3>
               <p className="text-sm text-gray-500">
-                Esta acción afectará los balances de caja y reportes del proyecto. No se puede deshacer.
+                Esta acción afectará los balances de caja y reportes del proyecto. Podrás deshacerlo solo durante unos segundos.
               </p>
               <div className="flex gap-3 pt-2">
                 <button

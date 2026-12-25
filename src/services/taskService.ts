@@ -1,16 +1,6 @@
-import {
-  collection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  query,
-  onSnapshot,
-  serverTimestamp,
-  getDocs,
-  orderBy
-} from 'firebase/firestore';
+import { collection, doc, query, onSnapshot, serverTimestamp, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { addDoc, updateDoc, deleteDoc } from './firestoreWrites';
 import type { Task } from '../types';
 
 const TASKS_COLLECTION = 'tasks';

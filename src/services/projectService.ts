@@ -1,5 +1,6 @@
-import { collection, addDoc, updateDoc, deleteDoc, doc, query, where, getDocs, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, query, where, getDocs, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { addDoc, updateDoc, deleteDoc } from './firestoreWrites';
 import type { Project } from '../types';
 
 interface CreateProjectParams {

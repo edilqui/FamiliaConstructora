@@ -1,11 +1,13 @@
-import { collection, doc, serverTimestamp, deleteField, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocFromCache, serverTimestamp, deleteField, writeBatch, type DocumentData, type DocumentReference } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { commitBatch, setDoc } from './firestoreWrites';
 import { Transaction, TransactionType } from '../types';
 import { createNotification } from './notificationService';
 import { deleteReceipt } from './receiptService';
 import { addAuditEntry } from './auditService';
 import { diffTransaction } from '../lib/audit';
 import { isLoanType } from '../lib/loans';
+import { toast } from '../store/useToastStore';
 
 interface Actor {
   id: string;
@@ -117,7 +119,7 @@ export const addDirectPayment = async (
     actorId: expense.registeredBy,
     actorName: expense.registeredByName,
   });
-  await batch.commit();
+  await commitBatch(batch);
 
   // Notificación secundaria: un solo aviso por el pago, no uno por cada documento
   try {
@@ -157,7 +159,7 @@ export const addTransaction = async (params: AddTransactionParams): Promise<stri
       actorId: registeredBy,
       actorName: registeredByName,
     });
-    await batch.commit();
+    await commitBatch(batch);
 
     // La notificación es secundaria: si falla, la transacción YA se guardó y no
     // debe reportarse como error (el usuario reintentaría y duplicaría el movimiento).
@@ -205,7 +207,7 @@ export const setTransactionHasReceipt = async (id: string, hasReceipt: boolean, 
     actorId: actor.id,
     actorName: actor.name,
   });
-  await batch.commit();
+  await commitBatch(batch);
 };
 
 interface UpdateTransactionParams {
@@ -299,7 +301,7 @@ export const updateTransaction = async (params: UpdateTransactionParams): Promis
         actorName: updatedByName,
       });
     }
-    await batch.commit();
+    await commitBatch(batch);
 
     // Notificación secundaria: no debe convertir una edición exitosa en "error"
     try {
@@ -356,7 +358,7 @@ const applyBulkUpdate = async (
         });
       }
     });
-    await batch.commit();
+    await commitBatch(batch);
   }
 };
 
@@ -379,6 +381,26 @@ export const bulkClearActivityFromTransactions = (transactions: Transaction[], a
     actor
   );
 
+// Lo eliminado tal como estaba guardado, para poder deshacer sin perder nada
+export interface DeletedTransaction {
+  transactions: { id: string; data: DocumentData }[]; // El movimiento y, si tenía, su vinculado
+  receipts: { id: string; data: DocumentData }[];
+  description: string;
+  projectName: string;
+}
+
+const RECEIPT_READ_LIMIT_MS = 5000;
+
+const readStored = async (ref: DocumentReference): Promise<DocumentData | null> => {
+  // 'estimate': un movimiento recién creado sin internet aún no tiene la hora del servidor
+  const options = { serverTimestamps: 'estimate' } as const;
+  try {
+    return (await getDocFromCache(ref)).data(options) ?? null;
+  } catch {
+    return (await getDoc(ref)).data(options) ?? null;
+  }
+};
+
 interface DeleteTransactionParams {
   id: string;
   deletedBy: string; // Usuario que elimina
@@ -389,11 +411,17 @@ interface DeleteTransactionParams {
   before: Transaction; // Lo que se elimina, para que quede en el registro de cambios
 }
 
-export const deleteTransaction = async (params: DeleteTransactionParams): Promise<void> => {
+export const deleteTransaction = async (params: DeleteTransactionParams): Promise<DeletedTransaction> => {
   const { id, deletedBy, deletedByName, description, projectName, linkedTransactionId, before } = params;
 
   try {
     const transactionRef = doc(db, 'transactions', id);
+    const deleted: DeletedTransaction = { transactions: [], receipts: [], description, projectName };
+    for (const storedId of linkedTransactionId ? [id, linkedTransactionId] : [id]) {
+      const data = await readStored(doc(db, 'transactions', storedId));
+      if (data) deleted.transactions.push({ id: storedId, data });
+    }
+
     const batch = writeBatch(db);
     batch.delete(transactionRef);
     if (linkedTransactionId) {
@@ -410,13 +438,23 @@ export const deleteTransaction = async (params: DeleteTransactionParams): Promis
       actorId: deletedBy,
       actorName: deletedByName,
     });
-    await batch.commit();
+    await commitBatch(batch);
 
-    // Borrar la foto del recibo asociada (si existe); no es fatal si falla
-    try {
-      await deleteReceipt(id);
-    } catch (receiptError) {
-      console.error('Transacción eliminada, pero falló el borrado del recibo:', receiptError);
+    // Borrar las fotos asociadas. Si una no se pudo leer (sin internet), se deja guardada:
+    // así "Deshacer" la recupera igual, porque el movimiento vuelve con el mismo id
+    for (const { id: storedId, data } of deleted.transactions) {
+      if (!data.hasReceipt) continue;
+      try {
+        const receipt = await Promise.race([
+          readStored(doc(db, 'receipts', storedId)),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), RECEIPT_READ_LIMIT_MS)),
+        ]);
+        if (!receipt) continue;
+        await deleteReceipt(storedId);
+        deleted.receipts.push({ id: storedId, data: receipt });
+      } catch (receiptError) {
+        console.error('Transacción eliminada, pero falló el borrado del recibo:', receiptError);
+      }
     }
 
     // Notificación secundaria: no debe convertir una eliminación exitosa en "error"
@@ -436,9 +474,55 @@ export const deleteTransaction = async (params: DeleteTransactionParams): Promis
       console.error('Transacción eliminada, pero falló la notificación:', notificationError);
     }
 
-    console.log('Transacción eliminada exitosamente');
+    return deleted;
   } catch (error) {
     console.error('Error al eliminar transacción:', error);
     throw error;
+  }
+};
+
+/**
+ * Deshace una eliminación: vuelve con el mismo id, su vinculado, su foto y sus datos
+ * originales, así las cuentas por pagar que apuntaban a este gasto siguen conectadas.
+ */
+export const restoreTransaction = async (deleted: DeletedTransaction, actor: Actor): Promise<void> => {
+  const [main] = deleted.transactions;
+  if (!main) throw new Error('No hay datos para restaurar');
+
+  const batch = writeBatch(db);
+  deleted.transactions.forEach(({ id, data }) => batch.set(doc(db, 'transactions', id), data));
+  addAuditEntry(batch, {
+    action: 'create',
+    entityType: 'transaction',
+    entityId: main.id,
+    summary: `${deleted.description} (restaurado)`,
+    transactionType: main.data.type,
+    amount: main.data.amount,
+    actorId: actor.id,
+    actorName: actor.name,
+  });
+  await commitBatch(batch);
+
+  // Secundario: el movimiento ya volvió
+  try {
+    for (const { id, data } of deleted.receipts) await setDoc(doc(db, 'receipts', id), data);
+  } catch (receiptError) {
+    console.error('Transacción restaurada, pero falló la foto:', receiptError);
+    toast('El movimiento volvió, pero la foto no se pudo recuperar', { type: 'error' });
+  }
+  try {
+    await createNotification({
+      type: NOTIFY_TYPE[main.data.type as TransactionType],
+      message: `${actor.name} restauró una transacción en ${deleted.projectName}`,
+      createdBy: actor.id,
+      createdByName: actor.name,
+      transactionId: main.id,
+      transactionDescription: deleted.description,
+      amount: main.data.amount,
+      projectName: deleted.projectName,
+      excludeUserId: actor.id,
+    });
+  } catch (notificationError) {
+    console.error('Transacción restaurada, pero falló la notificación:', notificationError);
   }
 };

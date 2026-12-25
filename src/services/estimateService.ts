@@ -1,5 +1,6 @@
-import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { deleteDoc, setDoc } from './firestoreWrites';
 import type { Estimate } from '../types';
 
 const ESTIMATES_COLLECTION = 'estimates';

@@ -1,5 +1,6 @@
-import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, doc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { setDoc } from './firestoreWrites';
 import type { RentalScenario } from '../types';
 
 const SCENARIOS_COLLECTION = 'rentalScenarios';

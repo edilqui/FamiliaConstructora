@@ -1,5 +1,6 @@
-import { doc, setDoc, getDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { setDoc, deleteDoc } from './firestoreWrites';
 
 // Cada recibo vive en receipts/{transactionId} como data URL JPEG comprimido
 // (ver lib/imageCompression). Colección aparte para no engordar los documentos

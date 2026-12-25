@@ -2,15 +2,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import { useDashboardData } from '../hooks/useDashboardData';
-import {
-  collection,
-  query,
-  onSnapshot,
-  doc,
-  serverTimestamp,
-  writeBatch
-} from 'firebase/firestore';
+import { collection, query, onSnapshot, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { commitBatch } from '../services/firestoreWrites';
 import { addAuditEntry } from '../services/auditService';
 import {
   ArrowLeft,
@@ -136,7 +130,7 @@ export default function UserApprovalManager() {
         actorId: currentUser.id,
         actorName: currentUser.name,
       });
-      await batch.commit();
+      await commitBatch(batch);
       console.log('Usuario aprobado como', role);
     } catch (error) {
       console.error('Error al aprobar usuario:', error);
@@ -163,7 +157,7 @@ export default function UserApprovalManager() {
         actorId: currentUser.id,
         actorName: currentUser.name,
       });
-      await batch.commit();
+      await commitBatch(batch);
       console.log('Rol cambiado a', newRole);
     } catch (error) {
       console.error('Error al cambiar rol:', error);
@@ -185,7 +179,7 @@ export default function UserApprovalManager() {
       actorId: currentUser.id,
       actorName: currentUser.name,
     });
-    await batch.commit();
+    await commitBatch(batch);
   };
 
   const handleReject = async (userId: string) => {

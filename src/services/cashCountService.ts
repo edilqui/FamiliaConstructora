@@ -1,11 +1,6 @@
-import {
-  collection,
-  addDoc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-} from 'firebase/firestore';
+import { collection, onSnapshot, query, serverTimestamp } from 'firebase/firestore';
 import { db } from '../config/firebase';
+import { addDoc } from './firestoreWrites';
 import type { CashCount } from '../types';
 
 interface AddCashCountParams {
