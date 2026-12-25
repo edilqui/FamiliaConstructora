@@ -92,6 +92,83 @@ export function unmarkedDays(worker: Worker, workDays: WorkDay[], now: Date = ne
   return missing;
 }
 
+export interface PaidEntry {
+  transaction: Transaction;
+  amount: number; // Su parte, si el gasto fue de varios
+}
+
+/** Todo lo que ha recibido (o aportado con su trabajo), antes y después de llevar los días */
+export const paidEntries = (s: WorkerSummary): PaidEntry[] =>
+  [...s.payments.map((transaction) => ({ transaction, amount: transaction.amount })), ...s.history]
+    .sort((a, b) => b.transaction.date.getTime() - a.transaction.date.getTime());
+
+export interface MonthPaid {
+  month: string; // 'yyyy-MM', el mes en que se entregó la plata
+  total: number;
+  entries: PaidEntry[];
+}
+
+/** Más reciente primero. Solo los meses con pagos. */
+export function paidByMonth(s: WorkerSummary): MonthPaid[] {
+  const months = new Map<string, MonthPaid>();
+  for (const entry of paidEntries(s)) {
+    const month = format(entry.transaction.date, 'yyyy-MM');
+    const item = months.get(month) ?? { month, total: 0, entries: [] };
+    item.total += entry.amount;
+    item.entries.push(entry);
+    months.set(month, item);
+  }
+  return [...months.values()];
+}
+
+/** Lo pagado a cada uno en un periodo: '2026-12', '2026' o '' (todo). Mayor primero. */
+export function paidInPeriod(summaries: WorkerSummary[], period: string) {
+  return summaries
+    .map((s) => ({
+      worker: s.worker,
+      total: paidByMonth(s).filter((m) => m.month.startsWith(period)).reduce((sum, m) => sum + m.total, 0),
+    }))
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total);
+}
+
+export interface AttendanceStats {
+  since: string | null; // Primer día anotado
+  worked: number; // Medio día cuenta 0,5
+  absent: number;
+  extras: number; // En plata
+}
+
+export function attendanceStats(workerId: string, workDays: WorkDay[]): AttendanceStats {
+  const days = workDays.filter((d) => d.workerId === workerId);
+  const dated = days.filter((d) => d.status !== 'undated').map((d) => d.date).sort();
+  return {
+    since: dated[0] ?? null,
+    worked: days.reduce((s, d) => s + (d.status === 'full' ? 1 : d.status === 'half' ? 0.5 : d.status === 'undated' ? d.count ?? 0 : 0), 0),
+    absent: days.filter((d) => d.status === 'absent').length,
+    extras: days.reduce((s, d) => s + d.extra, 0),
+  };
+}
+
+export type Mark = 'full' | 'half' | 'absent';
+
+/**
+ * Marcar un día al pintar varios. Si ya estaba igual no se toca: conserva su valor,
+ * extra y nota puestos a mano. Devuelve null cuando no hay nada que cambiar.
+ */
+export function paintDay(worker: Worker, date: string, mark: Mark, reasons: string[], before?: WorkDay): Pick<WorkDay, 'status' | 'amount' | 'extra' | 'extraReason' | 'note'> | null {
+  const extra = mark !== 'absent' && worker.allowsExtras ? reasons.length * EXTRA_AMOUNT : 0;
+  if (before?.status === mark && (extra === 0 || (before.extra === extra && before.extraReason === reasons.join(' + ')))) return null;
+  const rate = rateOn(worker.rates, date);
+  return {
+    status: mark,
+    amount: before?.status === mark ? before.amount : mark === 'full' ? rate : mark === 'half' ? rate / 2 : 0,
+    extra,
+    extraReason: extra > 0 ? reasons.join(' + ') : '',
+    note: before?.status === mark ? before.note : '',
+  };
+}
+
 const longDay = (key: string) => format(dayToDate(key), "d 'de' MMMM", { locale: es });
 
 /** "Jornales Dago semana 21 al 25 de diciembre", como se venían escribiendo */

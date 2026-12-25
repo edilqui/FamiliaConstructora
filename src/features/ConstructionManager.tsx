@@ -1,7 +1,7 @@
 import { useState, useMemo, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Building2, HardHat, Plus, Users, ChevronDown, ChevronUp, Edit2, Trash2,
+  Building2, HardHat, Plus, ChevronDown, ChevronUp, Edit2, Trash2,
   CheckCircle2, Clock, Circle, X, Loader2, AlertTriangle, TrendingUp,
   DollarSign, PauseCircle, LayoutList, ChevronRight, CalendarDays, BookOpen, Calculator, Gauge,
 } from 'lucide-react';
@@ -13,6 +13,7 @@ import ScheduleView from '../components/ScheduleView';
 import ActionSheet, { MoreButton } from '../components/ActionSheet';
 import { useConstructionData } from '../hooks/useConstructionData';
 import { useDashboardData } from '../hooks/useDashboardData';
+import WorkersCard from '../components/workers/WorkersCard';
 import {
   createStage, updateStage, deleteStage, getNextStageOrder,
 } from '../services/stageService';
@@ -672,6 +673,8 @@ export default function ConstructionManager() {
 
       <div className="px-4 lg:px-8 pt-4 max-w-7xl mx-auto space-y-4">
 
+        <WorkersCard transactions={transactions} />
+
         {/* Tabs */}
         <div className="flex bg-gray-100 rounded-2xl p-1">
           <button
@@ -708,9 +711,6 @@ export default function ConstructionManager() {
 
         {/* Herramientas de la obra */}
         <div className="grid grid-cols-2 gap-2">
-          <button onClick={() => navigate('/obra/trabajadores')} className="col-span-2 min-h-11 flex items-center justify-center gap-2 bg-orange-50 border border-orange-200 rounded-xl text-sm font-bold text-orange-700 active:bg-orange-100">
-            <Users className="w-4 h-4" /> Trabajadores
-          </button>
           <button onClick={() => navigate('/obra/estimador')} className="min-h-11 flex items-center justify-center gap-2 bg-white border border-gray-200 rounded-xl text-sm font-semibold text-gray-700 active:bg-gray-50">
             <Calculator className="w-4 h-4" /> Estimador
           </button>

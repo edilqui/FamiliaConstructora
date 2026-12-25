@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { store } from '../test/fakeFirestore';
 import { exportAllData } from './backupService';
-import { addUndatedDays, createWorker, payWorker, saveAttendance, updateWorker, type PaymentSource, type WorkDayDraft } from './workerService';
+import { addUndatedDays, createWorker, payWorker, saveAttendance, saveWorkerDays, updateWorker, type PaymentSource, type WorkDayDraft } from './workerService';
 import { summarizeWorker } from '../lib/workers';
 import { cashEffect } from '../lib/loans';
 import type { Transaction, WorkDay, Worker } from '../types';
@@ -66,4 +66,14 @@ it('los días sin fecha se deben, y todo entra en la copia de seguridad', async 
   expect(balance(worker)).toBe(150000);
   const backup = await exportAllData('ana', 'Ana', '');
   expect([backup.collections.workers.count, backup.collections.workDays.count]).toEqual([1, 1]);
+});
+
+it('varios días de una persona se guardan y se borran juntos, con un solo registro', async () => {
+  const worker = await newWorker();
+  const logs = docs('auditLog').length;
+  await saveWorkerDays(worker, [{ date: '2026-12-21', after: draft() }, { date: '2026-12-22', after: draft({ extra: 20000 }) }], actor);
+  expect(balance(worker)).toBe(140000);
+  expect(docs('auditLog')).toHaveLength(logs + 1);
+  await saveWorkerDays(worker, [{ date: '2026-12-21', before: docs<WorkDay>('workDays')[0], after: null }], actor);
+  expect(balance(worker)).toBe(80000);
 });

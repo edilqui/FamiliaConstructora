@@ -28,6 +28,8 @@ const BrassBirmingham = lazyPage(() => import('./features/BrassBirmingham'));
 const BrassHistory = lazyPage(() => import('./features/BrassHistory'));
 const ConstructionManager = lazyPage(() => import('./features/ConstructionManager'));
 const Workers = lazyPage(() => import('./features/Workers'));
+const WorkerDetail = lazyPage(() => import('./features/WorkerDetail'));
+const WorkersReport = lazyPage(() => import('./features/WorkersReport'));
 const SiteLog = lazyPage(() => import('./features/SiteLog'));
 const ActivityDetail = lazyPage(() => import('./features/ActivityDetail'));
 
@@ -314,6 +316,26 @@ function App() {
             <ProtectedRoute>
               <Layout>
                 <Workers />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/obra/trabajadores/resumen"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <WorkersReport />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/obra/trabajadores/:workerId"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <WorkerDetail />
               </Layout>
             </ProtectedRoute>
           }

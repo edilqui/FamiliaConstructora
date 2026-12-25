@@ -5,9 +5,9 @@ import { Check, Loader2, Users } from 'lucide-react';
 import AmountInput from '../AmountInput';
 import FormError from '../FormError';
 import PlaceFields, { placeOf, storedPlace } from './PlaceFields';
-import Sheet, { chipClass, inputClass, primaryButton } from './Sheet';
+import Sheet, { SheetFooter, chipClass, inputClass, primaryButton } from './Sheet';
 import { cn, formatCurrency } from '../../lib/utils';
-import { dayToDate, EXTRA_AMOUNT, EXTRA_REASONS, rateOn, workDayId } from '../../lib/workers';
+import { dayToDate, EXTRA_AMOUNT, EXTRA_REASONS, rateOn, workDayId, type Mark } from '../../lib/workers';
 import { saveAttendance, type WorkDayDraft } from '../../services/workerService';
 import { useAuthStore } from '../../store/useAuthStore';
 import { toast } from '../../store/useToastStore';
@@ -21,7 +21,6 @@ interface AttendanceSheetProps {
   onClose: () => void;
 }
 
-type Mark = 'full' | 'half' | 'absent';
 interface Row {
   mark: Mark | null; // null: sin anotar
   amount: string;
@@ -59,7 +58,15 @@ export default function AttendanceSheet({ date, workers, workDays, projects, onC
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const setRow = (id: string, change: Partial<Row>) => setRows((all) => ({ ...all, [id]: { ...all[id], ...change } }));
+  const [touched, setTouched] = useState(false);
+  // Los valores casi nunca cambian: se muestran solo si se piden, para que la lista quepa
+  const [showValues, setShowValues] = useState<string | null>(null);
+  const single = workers.length === 1 ? workers[0] : null;
+
+  const setRow = (id: string, change: Partial<Row>) => {
+    setTouched(true);
+    setRows((all) => ({ ...all, [id]: { ...all[id], ...change } }));
+  };
 
   const marked = (worker: Worker, row: Row, mark: Mark | null): Row => {
     if (mark === null) return { mark, amount: '', extra: '', note: '' };
@@ -70,11 +77,15 @@ export default function AttendanceSheet({ date, workers, workDays, projects, onC
     return { mark, amount: String(mark === 'full' ? rate : rate / 2), extra, note: wasWorking ? row.note : '' };
   };
 
-  const markAll = () => setRows((all) => Object.fromEntries(workers.map((w) =>
-    [w.id, all[w.id].mark === null ? marked(w, all[w.id], 'full') : all[w.id]])));
+  const markAll = () => {
+    setTouched(true);
+    setRows((all) => Object.fromEntries(workers.map((w) =>
+      [w.id, all[w.id].mark === null ? marked(w, all[w.id], 'full') : all[w.id]])));
+  };
 
   const toggleReason = (reason: string) => {
     const adding = !reasons.includes(reason);
+    setTouched(true);
     setReasons(EXTRA_REASONS.filter((r) => (r === reason ? adding : reasons.includes(r))));
     setRows((all) => Object.fromEntries(workers.map((w) => {
       const row = all[w.id];
@@ -125,36 +136,42 @@ export default function AttendanceSheet({ date, workers, workDays, projects, onC
     }
   };
 
-  const showExtras = workers.some((w) => w.allowsExtras);
+  const extras = workers.some((w) => w.allowsExtras) && (
+    <div>
+      <p className="text-xs font-semibold text-gray-600 mb-2">¿Hubo trabajo extra? Suma {formatCurrency(EXTRA_AMOUNT)} {single ? '' : ' a quienes reciben extras'}</p>
+      <div className="flex flex-wrap gap-2">
+        {EXTRA_REASONS.map((r) => (
+          <button key={r} type="button" aria-pressed={reasons.includes(r)} onClick={() => toggleReason(r)} className={chipClass(reasons.includes(r))}>{r}</button>
+        ))}
+      </div>
+    </div>
+  );
+  const singleWorking = single && (rows[single.id].mark === 'full' || rows[single.id].mark === 'half');
 
   return (
-    <Sheet title="¿Quién vino?" subtitle={format(dayToDate(date), "EEEE d 'de' MMMM", { locale: es })} onClose={onClose}>
+    <Sheet
+      title={single ? single.name : '¿Quién vino?'}
+      subtitle={format(dayToDate(date), "EEEE d 'de' MMMM", { locale: es })}
+      dirty={touched && !saving}
+      onClose={onClose}
+    >
       <div className="p-5 space-y-5">
-        {workers.some((w) => rows[w.id].mark === null) && (
+        {!single && workers.some((w) => rows[w.id].mark === null) && (
           <button type="button" onClick={markAll} className="w-full min-h-11 py-2.5 bg-emerald-50 text-emerald-700 rounded-xl text-sm font-bold flex items-center justify-center gap-2">
             <Users className="w-4 h-4" /> {workers.every((w) => rows[w.id].mark === null) ? 'Vinieron todos' : 'Los demás vinieron'}
           </button>
         )}
 
-        {showExtras && (
-          <div>
-            <p className="text-xs font-semibold text-gray-600 mb-2">¿Hubo trabajo extra? Suma {formatCurrency(EXTRA_AMOUNT)} a quienes reciben extras</p>
-            <div className="flex flex-wrap gap-2">
-              {EXTRA_REASONS.map((r) => (
-                <button key={r} type="button" aria-pressed={reasons.includes(r)} onClick={() => toggleReason(r)} className={chipClass(reasons.includes(r))}>{r}</button>
-              ))}
-            </div>
-          </div>
-        )}
+        {!single && extras}
 
         <div className="space-y-3">
           {workers.map((w) => {
             const row = rows[w.id];
             const working = row.mark === 'full' || row.mark === 'half';
             return (
-              <div key={w.id} className="border border-gray-200 rounded-2xl p-3">
+              <div key={w.id} className={cn(!single && 'border border-gray-200 rounded-2xl p-3')}>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="font-bold text-gray-900 truncate">{w.name}</span>
+                  <span className="font-bold text-gray-900 truncate">{single ? '¿Vino a trabajar?' : w.name}</span>
                   <span className={cn('text-sm font-bold tabular-nums', working ? 'text-gray-900' : 'text-gray-400 font-medium')}>
                     {working ? formatCurrency(toNumber(row.amount) + toNumber(row.extra)) : row.mark === 'absent' ? 'No se paga' : 'Sin anotar'}
                   </span>
@@ -173,7 +190,10 @@ export default function AttendanceSheet({ date, workers, workDays, projects, onC
                     </button>
                   ))}
                 </div>
-                {working && (
+                {working && !single && showValues !== w.id && (
+                  <button type="button" onClick={() => setShowValues(w.id)} className="min-h-11 -mb-2 text-xs font-semibold text-gray-500 underline">Cambiar valor{w.allowsExtras && ' o extra'}</button>
+                )}
+                {working && (single || showValues === w.id) && (
                   <div className={cn('grid gap-2 mt-2', w.allowsExtras && 'grid-cols-2')}>
                     <label className="text-xs text-gray-500">
                       Valor del día
@@ -195,11 +215,15 @@ export default function AttendanceSheet({ date, workers, workDays, projects, onC
           })}
         </div>
 
-        <PlaceFields projects={projects} value={place} onChange={(p) => { setPlace(p); setPlaceTouched(true); }} />
-        <FormError message={error} />
-        <button type="button" onClick={handleSave} disabled={saving} className={primaryButton}>
-          {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />} Guardar día
-        </button>
+        {singleWorking && extras}
+
+        <PlaceFields projects={projects} value={place} onChange={(p) => { setPlace(p); setPlaceTouched(true); setTouched(true); }} />
+        <SheetFooter>
+          <FormError message={error} />
+          <button type="button" onClick={handleSave} disabled={saving} className={primaryButton}>
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />} Guardar{single ? '' : ' día'}
+          </button>
+        </SheetFooter>
       </div>
     </Sheet>
   );

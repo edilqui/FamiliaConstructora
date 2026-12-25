@@ -5,7 +5,7 @@ import { Check, Loader2 } from 'lucide-react';
 import AmountInput from '../AmountInput';
 import FormError from '../FormError';
 import PlaceFields, { placeOf, storedPlace } from './PlaceFields';
-import Sheet, { chipClass, inputClass, labelClass, primaryButton } from './Sheet';
+import Sheet, { SheetFooter, chipClass, inputClass, labelClass, primaryButton } from './Sheet';
 import { useDashboardData } from '../../hooks/useDashboardData';
 import { lenderKey, summarizeLoans } from '../../lib/loans';
 import { formatCurrency } from '../../lib/utils';
@@ -98,7 +98,7 @@ export default function WorkerPaymentForm({ summary, workDays, mode, onClose }: 
   };
 
   return (
-    <Sheet title={title} subtitle={asContribution ? worker.name : undefined} onClose={onClose}>
+    <Sheet title={title} subtitle={asContribution ? worker.name : undefined} dirty={!saving && (value !== (mode === 'pay' && balance > 0 ? balance : 0) || notes !== '')} onClose={onClose}>
       <form onSubmit={handleSubmit} className="p-5 space-y-5">
         <div className="bg-gray-50 rounded-xl p-3 text-sm text-gray-700">
           {balance > 0
@@ -161,11 +161,13 @@ export default function WorkerPaymentForm({ summary, workDays, mode, onClose }: 
           <input id="worker-pay-date" type="date" value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} required className={inputClass} />
         </div>
         <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Notas (opcional)" aria-label="Notas" className={inputClass} />
-        <FormError message={error} />
-        <button type="submit" disabled={saving} className={primaryButton}>
-          {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
-          {asContribution ? 'Anotar aporte' : mode === 'pay' ? 'Registrar pago' : 'Registrar adelanto'}
-        </button>
+        <SheetFooter>
+          <FormError message={error} />
+          <button type="submit" disabled={saving} className={primaryButton}>
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />}
+            {asContribution ? 'Anotar aporte' : mode === 'pay' ? 'Registrar pago' : 'Registrar adelanto'}
+          </button>
+        </SheetFooter>
       </form>
     </Sheet>
   );

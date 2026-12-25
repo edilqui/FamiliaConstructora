@@ -165,6 +165,28 @@ export const saveAttendance = async (
   await commitBatch(batch);
 };
 
+/** Varios días de una sola persona, todos juntos o ninguno */
+export const saveWorkerDays = async (
+  worker: Worker, entries: { date: string; before?: WorkDay; after: WorkDayDraft | null }[], actor: Actor,
+): Promise<void> => {
+  if (entries.length === 0) return;
+  const batch = writeBatch(db);
+  for (const { date, after } of entries) {
+    const ref = doc(db, WORK_DAYS, workDayId(worker.id, date));
+    if (after) batch.set(ref, { ...after, workerId: worker.id, date, updatedBy: actor.id, updatedAt: serverTimestamp() });
+    else batch.delete(ref);
+  }
+  addAuditEntry(batch, {
+    action: 'update', entityType: 'workday', entityId: worker.id,
+    summary: `${worker.name}: ${entries.length} ${entries.length === 1 ? 'día' : 'días'}`,
+    changes: entries.map(({ date, before, after }) => ({
+      field: date.split('-').reverse().join('/'), from: describeDay(before) ?? 'Sin anotar', to: describeDay(after) ?? 'Sin anotar',
+    })),
+    actorId: actor.id, actorName: actor.name,
+  });
+  await commitBatch(batch);
+};
+
 /** Días que se deben pero no se recuerda cuáles fueron */
 export const addUndatedDays = async (
   worker: Worker, input: { count: number; amount: number; date: string; note: string }, actor: Actor,

@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useConstructionData } from '../hooks/useConstructionData';
 import { useAuthStore } from '../store/useAuthStore';
@@ -27,6 +28,7 @@ import { cashEffect, isLoanType } from '../lib/loans';
 import LoanForm from '../components/LoanForm';
 
 export default function Expenses() {
+  const navigate = useNavigate();
   const { transactions, users, projects, categories, totalContributions, totalExpenses, totalInBox, loading } = useDashboardData();
   const { stages, activities } = useConstructionData();
   const user = useAuthStore((state) => state.user);
@@ -606,7 +608,7 @@ export default function Expenses() {
       {!isSelectionMode && (
         <div className="fixed bottom-[calc(5rem_+_env(safe-area-inset-bottom))] right-6 z-40 flex flex-col items-end gap-3">
           {isFabOpen && (
-            <div className="flex flex-col gap-3 animate-in slide-in-from-bottom-4 fade-in duration-200 mb-1">
+            <div className="flex flex-col items-end gap-3 animate-in slide-in-from-bottom-4 fade-in duration-200 mb-1">
               <button onClick={() => { setShowContributionForm(true); setIsFabOpen(false); }} className="flex items-center gap-3 pr-1">
                 <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Nuevo Aporte</span>
                 <div className="w-10 h-10 rounded-full bg-emerald-500 text-white shadow-lg flex items-center justify-center hover:bg-emerald-600 transition-colors"><Plus className="w-6 h-6" /></div>
@@ -621,6 +623,12 @@ export default function Expenses() {
                 <button onClick={() => { setShowExpenseForm(true); setIsFabOpen(false); }} className="flex items-center gap-3 pr-1">
                   <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Registrar Gasto</span>
                   <div className="w-10 h-10 rounded-full bg-red-500 text-white shadow-lg flex items-center justify-center hover:bg-red-600 transition-colors"><Minus className="w-6 h-6" /></div>
+                </button>
+              )}
+              {!collaborator && (
+                <button onClick={() => navigate('/obra/trabajadores')} className="flex items-center gap-3 pr-1">
+                  <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Trabajadores</span>
+                  <div className="w-10 h-10 rounded-full bg-orange-500 text-white shadow-lg flex items-center justify-center hover:bg-orange-600 transition-colors"><HardHat className="w-5 h-5" /></div>
                 </button>
               )}
             </div>

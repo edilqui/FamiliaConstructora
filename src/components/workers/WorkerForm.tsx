@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import AmountInput from '../AmountInput';
 import FormError from '../FormError';
-import Sheet, { chipClass, inputClass, labelClass, primaryButton } from './Sheet';
+import Sheet, { SheetFooter, chipClass, inputClass, labelClass, primaryButton } from './Sheet';
 import { lenderKey } from '../../lib/loans';
 import { dayKey, rateOn, weekOf } from '../../lib/workers';
 import { createWorker, updateWorker } from '../../services/workerService';
@@ -60,7 +60,7 @@ export default function WorkerForm({ editing, workers, workDays, users, onClose 
   };
 
   return (
-    <Sheet title={editing ? `Editar a ${editing.name}` : 'Agregar trabajador'} onClose={onClose}>
+    <Sheet title={editing ? `Editar a ${editing.name}` : 'Agregar trabajador'} dirty={!saving && (name !== (editing?.name ?? '') || value !== currentRate || kind !== (editing?.kind ?? 'paid'))} onClose={onClose}>
       <form onSubmit={handleSubmit} className="p-5 space-y-5">
         <div>
           <label className={labelClass} htmlFor="worker-name">Nombre</label>
@@ -94,10 +94,12 @@ export default function WorkerForm({ editing, workers, workDays, users, onClose 
           <input type="checkbox" checked={allowsExtras} onChange={(e) => setAllowsExtras(e.target.checked)} className="w-5 h-5 accent-orange-600" />
           Recibe extra por fundición o descarga
         </label>
-        <FormError message={error} />
-        <button type="submit" disabled={saving} className={primaryButton}>
-          {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />} Guardar
-        </button>
+        <SheetFooter>
+          <FormError message={error} />
+          <button type="submit" disabled={saving} className={primaryButton}>
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />} Guardar
+          </button>
+        </SheetFooter>
       </form>
     </Sheet>
   );

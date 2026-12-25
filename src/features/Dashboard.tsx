@@ -18,8 +18,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { format, endOfMonth, startOfMonth, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cashEffect, summarizeLoans } from '../lib/loans';
-import { useWorkers } from '../hooks/useWorkers';
-import { summarizeCrew } from '../lib/workers';
+import WorkersCard from '../components/workers/WorkersCard';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -34,8 +33,6 @@ export default function Dashboard() {
   // Plata prestada que está dentro de la caja
   const loans = useMemo(() => summarizeLoans(transactions), [transactions]);
   const lendersOwed = loans.lenders.filter((l) => l.pending > 0).length;
-  const { workers, workDays } = useWorkers();
-  const crew = useMemo(() => summarizeCrew(workers, workDays, transactions), [workers, workDays, transactions]);
   // ── Gasto del mes actual y anterior ──────────────────────────────────────
   const now = new Date();
   const currentMonthStart = startOfMonth(now);
@@ -169,27 +166,6 @@ export default function Dashboard() {
                 <HandCoins className="w-4 h-4" /> Préstamos <ChevronRight className="w-3.5 h-3.5" />
               </button>
             )}
-            {/* Jornales trabajados sin pagar: aún están dentro del disponible */}
-            {crew.totalOwed > 0 && (
-              <button
-                onClick={() => navigate('/obra/trabajadores')}
-                className="w-full min-h-[52px] mb-4 px-3 py-2.5 rounded-2xl flex items-center gap-3 text-left bg-white/10 hover:bg-white/15 transition-colors active:scale-[0.99]"
-              >
-                <HardHat className="w-5 h-5 flex-shrink-0 text-orange-300" />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-xs text-gray-300">
-                    {now.getDay() === 5 ? 'Hoy es viernes de pago: debemos en jornales' : 'Debemos en jornales'}
-                  </span>
-                  <span className="block font-bold tabular-nums truncate">
-                    {formatCurrency(crew.totalOwed)}
-                    <span className="font-normal text-xs text-gray-300">
-                      {' · '}{crew.owedCount} {crew.owedCount === 1 ? 'trabajador' : 'trabajadores'}
-                    </span>
-                  </span>
-                </span>
-                <ChevronRight className="w-5 h-5 text-gray-400 flex-shrink-0" />
-              </button>
-            )}
             {myStats && (
               <div className="flex items-center justify-between pt-4 border-t border-white/10">
                 <div>
@@ -207,6 +183,9 @@ export default function Dashboard() {
             )}
           </div>
         </div>
+
+        {/* ── TRABAJADORES ── */}
+        <WorkersCard transactions={transactions} />
 
         {/* ── 2. GASTO DEL MES ── */}
         <div className="grid grid-cols-2 gap-3">
@@ -444,7 +423,7 @@ export default function Dashboard() {
       {/* FAB */}
       <div className="fixed bottom-[calc(5rem_+_env(safe-area-inset-bottom))] right-6 z-40 flex flex-col items-end gap-3">
         {isFabOpen && (
-          <div className="flex flex-col gap-3 animate-in slide-in-from-bottom-4 fade-in duration-200 mb-1">
+          <div className="flex flex-col items-end gap-3 animate-in slide-in-from-bottom-4 fade-in duration-200 mb-1">
             <button onClick={() => { setShowContributionForm(true); setIsFabOpen(false); }} className="flex items-center gap-3 pr-1 group">
               <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Ingreso</span>
               <div className="w-10 h-10 rounded-full bg-emerald-500 text-white shadow-lg flex items-center justify-center hover:bg-emerald-600 transition-colors">
@@ -456,6 +435,14 @@ export default function Dashboard() {
                 <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Gasto</span>
                 <div className="w-10 h-10 rounded-full bg-red-500 text-white shadow-lg flex items-center justify-center hover:bg-red-600 transition-colors">
                   <Minus className="w-6 h-6" />
+                </div>
+              </button>
+            )}
+            {currentUser?.role !== 'collaborator' && (
+              <button onClick={() => navigate('/obra/trabajadores')} className="flex items-center gap-3 pr-1 group">
+                <span className="bg-white text-gray-700 text-xs font-semibold px-2 py-1 rounded-md shadow-sm border border-gray-100">Trabajadores</span>
+                <div className="w-10 h-10 rounded-full bg-orange-500 text-white shadow-lg flex items-center justify-center hover:bg-orange-600 transition-colors">
+                  <HardHat className="w-5 h-5" />
                 </div>
               </button>
             )}

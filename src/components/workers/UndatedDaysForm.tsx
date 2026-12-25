@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import AmountInput from '../AmountInput';
 import FormError from '../FormError';
-import Sheet, { inputClass, labelClass, primaryButton } from './Sheet';
+import Sheet, { SheetFooter, inputClass, labelClass, primaryButton } from './Sheet';
 import { dayKey, rateOn } from '../../lib/workers';
 import { addUndatedDays } from '../../services/workerService';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -38,7 +38,7 @@ export default function UndatedDaysForm({ worker, onClose }: { worker: Worker; o
   };
 
   return (
-    <Sheet title="Días sin fecha exacta" subtitle={worker.name} onClose={onClose}>
+    <Sheet title="Días sin fecha exacta" subtitle={worker.name} dirty={!saving && (count !== '' || amount !== '')} onClose={onClose}>
       <form onSubmit={handleSubmit} className="p-5 space-y-5">
         <p className="text-sm text-gray-600">Para días que se le deben y no recuerdan cuáles fueron. Si saben la fecha, mejor márquenla en la semana.</p>
         <div>
@@ -57,10 +57,12 @@ export default function UndatedDaysForm({ worker, onClose }: { worker: Worker; o
           <AmountInput value={amount} onChange={setAmount} placeholder="0" aria-label="Valor total" className={inputClass} />
         </div>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota, ej: días de noviembre" aria-label="Nota" className={inputClass} />
-        <FormError message={error} />
-        <button type="submit" disabled={saving} className={primaryButton}>
-          {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />} Agregar
-        </button>
+        <SheetFooter>
+          <FormError message={error} />
+          <button type="submit" disabled={saving} className={primaryButton}>
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Check className="w-5 h-5" />} Agregar
+          </button>
+        </SheetFooter>
       </form>
     </Sheet>
   );

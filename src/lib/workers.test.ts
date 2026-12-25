@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contribution, tx } from '../test/builders';
-import { applyRateChange, paymentDescription, rateOn, summarizeCrew, summarizeWorker, unmarkedDays, weekOf } from './workers';
+import { applyRateChange, attendanceStats, paidByMonth, paidInPeriod, paintDay, paymentDescription, rateOn, summarizeCrew, summarizeWorker, unmarkedDays, weekOf } from './workers';
 import type { WorkDay, Worker } from '../types';
 
 const worker = (data: Partial<Worker> = {}): Worker => ({
@@ -69,4 +69,39 @@ it('describe el pago como se venía escribiendo', () => {
   expect(paymentDescription('Dago', [day('2026-11-30'), day('2026-12-04')])).toBe('Jornales Dago semana 30 de noviembre al 4 de diciembre');
   expect(paymentDescription('Dago', [day('2026-12-24')])).toBe('Jornal Dago 24 de diciembre');
   expect(paymentDescription('Papá', [day('2026-12-24', { status: 'undated' })])).toBe('Jornales Papá');
+});
+
+describe('lo pagado por mes', () => {
+  const old = tx({ amount: 100000, date: new Date(2026, 10, 30, 23), workerShares: [{ workerId: 'dago', amount: 50000 }, { workerId: 'jon', amount: 50000 }] });
+  const recent = tx({ amount: 158000, workerId: 'dago', date: new Date(2026, 11, 1, 0, 30) });
+  const lastYear = tx({ amount: 20000, date: new Date(2025, 11, 5), workerShares: [{ workerId: 'dago', amount: 20000 }] });
+  const crew = summarizeCrew([worker(), worker({ id: 'jon', name: 'Jonier' })], week, [old, recent, lastYear]).workers;
+
+  it('junta lo viejo y lo nuevo, solo con su parte, en el mes en que se entregó', () => {
+    expect(paidByMonth(crew[0]).map((m) => [m.month, m.total])).toEqual([['2026-12', 158000], ['2026-11', 50000], ['2025-12', 20000]]);
+  });
+  it('filtra por mes, por año o todo, y omite a quien no recibió', () => {
+    const totals = (period: string) => paidInPeriod(crew, period).map((r) => [r.worker.name, r.total]);
+    expect(totals('2026-12')).toEqual([['Dago', 158000]]);
+    expect(totals('2026')).toEqual([['Dago', 208000], ['Jonier', 50000]]);
+    expect(totals('')).toEqual([['Dago', 228000], ['Jonier', 50000]]);
+  });
+});
+
+it('cuenta días, faltas y extras solo de esa persona', () => {
+  const days = [...week, day('2026-12-28', { status: 'half', amount: 30000 }), day('2026-12-29', { status: 'absent', amount: 0 }), day('2026-12-30', { workerId: 'jon' })];
+  expect(attendanceStats('dago', days)).toEqual({ since: '2026-12-21', worked: 5.5, absent: 1, extras: 40000 });
+});
+
+describe('marcar varios días', () => {
+  it('usa el valor del día y los extras, y a quien no recibe extras no se los pone', () => {
+    expect(paintDay(worker(), '2026-12-22', 'full', ['Fundición'])).toMatchObject({ status: 'full', amount: 60000, extra: 20000, extraReason: 'Fundición' });
+    expect(paintDay(worker({ allowsExtras: false }), '2026-12-22', 'half', ['Fundición'])).toMatchObject({ amount: 30000, extra: 0, extraReason: '' });
+    expect(paintDay(worker(), '2026-12-22', 'absent', ['Fundición'])).toMatchObject({ amount: 0, extra: 0 });
+  });
+  it('no borra un valor, extra o nota puestos a mano si el día ya estaba igual', () => {
+    const before = day('2026-12-22', { amount: 70000, extra: 15000, note: 'hasta tarde' });
+    expect(paintDay(worker(), '2026-12-22', 'full', [], before)).toBeNull();
+    expect(paintDay(worker(), '2026-12-22', 'full', ['Fundición'], before)).toMatchObject({ amount: 70000, extra: 20000, note: 'hasta tarde' });
+  });
 });
