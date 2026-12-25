@@ -1,7 +1,7 @@
 import { useState, useMemo, FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Building2, HardHat, Plus, ChevronDown, ChevronUp, Edit2, Trash2,
+  Building2, HardHat, Plus, Users, ChevronDown, ChevronUp, Edit2, Trash2,
   CheckCircle2, Clock, Circle, X, Loader2, AlertTriangle, TrendingUp,
   DollarSign, PauseCircle, LayoutList, ChevronRight, CalendarDays, BookOpen, Calculator, Gauge,
 } from 'lucide-react';
@@ -708,6 +708,9 @@ export default function ConstructionManager() {
 
         {/* Herramientas de la obra */}
         <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => navigate('/obra/trabajadores')} className="col-span-2 min-h-11 flex items-center justify-center gap-2 bg-orange-50 border border-orange-200 rounded-xl text-sm font-bold text-orange-700 active:bg-orange-100">
+            <Users className="w-4 h-4" /> Trabajadores
+          </button>
           <button onClick={() => navigate('/obra/estimador')} className="min-h-11 flex items-center justify-center gap-2 bg-white border border-gray-200 rounded-xl text-sm font-semibold text-gray-700 active:bg-gray-50">
             <Calculator className="w-4 h-4" /> Estimador
           </button>

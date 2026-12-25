@@ -6,7 +6,7 @@ import { formatCurrency, cn } from '../lib/utils';
 import { useScrollAwareHeader } from '../hooks/useScrollAwareHeader';
 import {
   Plus, Minus, Wallet, Loader2, TrendingUp, TrendingDown,
-  BarChart3, Calendar, ArrowUpRight, ArrowDownRight, Building2, ChevronRight, HandCoins,
+  BarChart3, Calendar, ArrowUpRight, ArrowDownRight, Building2, ChevronRight, HandCoins, HardHat,
 } from 'lucide-react';
 import TransactionForm from './TransactionForm';
 import ContributionForm from './ContributionForm';
@@ -18,6 +18,8 @@ import { useAuthStore } from '../store/useAuthStore';
 import { format, endOfMonth, startOfMonth, subMonths } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cashEffect, summarizeLoans } from '../lib/loans';
+import { useWorkers } from '../hooks/useWorkers';
+import { summarizeCrew } from '../lib/workers';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -32,6 +34,8 @@ export default function Dashboard() {
   // Plata prestada que está dentro de la caja
   const loans = useMemo(() => summarizeLoans(transactions), [transactions]);
   const lendersOwed = loans.lenders.filter((l) => l.pending > 0).length;
+  const { workers, workDays } = useWorkers();
+  const crew = useMemo(() => summarizeCrew(workers, workDays, transactions), [workers, workDays, transactions]);
   // ── Gasto del mes actual y anterior ──────────────────────────────────────
   const now = new Date();
   const currentMonthStart = startOfMonth(now);
@@ -163,6 +167,27 @@ export default function Dashboard() {
                 className="-mt-2 mb-3 min-h-11 inline-flex items-center gap-1.5 text-xs font-medium text-gray-300 hover:text-white"
               >
                 <HandCoins className="w-4 h-4" /> Préstamos <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {/* Jornales trabajados sin pagar: aún están dentro del disponible */}
+            {crew.totalOwed > 0 && (
+              <button
+                onClick={() => navigate('/obra/trabajadores')}
+                className="w-full min-h-[52px] mb-4 px-3 py-2.5 rounded-2xl flex items-center gap-3 text-left bg-white/10 hover:bg-white/15 transition-colors active:scale-[0.99]"
+              >
+                <HardHat className="w-5 h-5 flex-shrink-0 text-orange-300" />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-xs text-gray-300">
+                    {now.getDay() === 5 ? 'Hoy es viernes de pago: debemos en jornales' : 'Debemos en jornales'}
+                  </span>
+                  <span className="block font-bold tabular-nums truncate">
+                    {formatCurrency(crew.totalOwed)}
+                    <span className="font-normal text-xs text-gray-300">
+                      {' · '}{crew.owedCount} {crew.owedCount === 1 ? 'trabajador' : 'trabajadores'}
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight className="w-5 h-5 text-gray-400 flex-shrink-0" />
               </button>
             )}
             {myStats && (

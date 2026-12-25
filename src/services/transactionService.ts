@@ -37,6 +37,7 @@ interface AddTransactionParams {
   lenderUserId?: string | null;
   dueDate?: Date | null;
   forgiven?: boolean;
+  workerId?: string; // Pago o adelanto a un trabajador
 }
 
 // Texto de avisos según el tipo de movimiento
@@ -88,6 +89,7 @@ const buildTransactionData = (params: AddTransactionParams) => {
   }
   if (params.dueDate) data.dueDate = params.dueDate;
   if (params.forgiven) data.forgiven = true;
+  if (params.workerId) data.workerId = params.workerId;
 
   return data;
 };

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { contribution, tx } from '../test/builders';
+import { applyRateChange, paymentDescription, rateOn, summarizeCrew, summarizeWorker, unmarkedDays, weekOf } from './workers';
+import type { WorkDay, Worker } from '../types';
+
+const worker = (data: Partial<Worker> = {}): Worker => ({
+  id: 'dago', name: 'Dago', kind: 'paid', userId: null, allowsExtras: true, active: true,
+  rates: [{ from: '2026-12-21', amount: 60000 }], startDate: '2026-12-21', ...data,
+});
+const day = (date: string, data: Partial<WorkDay> = {}): WorkDay => ({
+  id: `dago_${date}`, workerId: 'dago', date, status: 'full', amount: 60000, extra: 0, extraReason: '', note: '', projectId: 'p1', ...data,
+});
+const week = ['21', '22', '23', '24', '25'].map((d) => day(`2026-12-${d}`, ['23', '24'].includes(d) ? { extra: 20000 } : {}));
+const pay = (amount: number) => tx({ amount, workerId: 'dago' });
+
+describe('lo que se le debe a un trabajador', () => {
+  it('suma días y extras, y descuenta los adelantos', () => {
+    expect(summarizeWorker(worker(), week, [pay(158000), pay(50000)])).toMatchObject({ earned: 340000, paid: 208000, balance: 132000 });
+  });
+  it('un día que no vino no se debe, y medio día vale la mitad', () => {
+    const days = [day('2026-12-21', { status: 'absent', amount: 0 }), day('2026-12-22', { status: 'half', amount: 30000 })];
+    const s = summarizeWorker(worker(), days, []);
+    expect(s.balance).toBe(30000);
+    expect(s.owedDays.map((d) => d.date)).toEqual(['2026-12-22']);
+  });
+  it('el pago cubre primero los días más viejos', () => {
+    expect(summarizeWorker(worker(), week, [pay(130000)]).owedDays.map((d) => d.date)).toEqual(['2026-12-23', '2026-12-24', '2026-12-25']);
+  });
+  it('si recibió más de lo trabajado queda debiendo, y no reduce lo que se debe a otros', () => {
+    const other = worker({ id: 'jon', name: 'Jonier' });
+    const crew = summarizeCrew([worker(), other], [...week.map((d) => ({ ...d, workerId: 'jon' }))], [pay(50000)]);
+    expect(crew.workers.map((w) => w.balance)).toEqual([-50000, 340000]);
+    expect(crew).toMatchObject({ totalOwed: 340000, owedCount: 1 });
+  });
+  it('quien aporta con su trabajo no suma a la deuda, y su aporte no cuenta como pago', () => {
+    const juan = worker({ kind: 'contribution', userId: 'juan' });
+    const crew = summarizeCrew([juan], week, [contribution('juan', 340000)]);
+    expect(crew.totalOwed).toBe(0);
+    expect(crew.workers[0].balance).toBe(340000);
+  });
+});
+
+it('distingue los días sin anotar: solo lunes a viernes ya pasados, desde que empezó', () => {
+  const now = new Date(2026, 11, 29, 8);
+  expect(unmarkedDays(worker(), week.slice(0, 3), now)).toEqual(['2026-12-24', '2026-12-25', '2026-12-28']);
+  expect(unmarkedDays(worker({ active: false }), [], now)).toEqual([]);
+});
+
+it('la semana va de lunes a domingo', () => {
+  expect(weekOf(new Date(2026, 11, 27))).toEqual(weekOf(new Date(2026, 11, 21)));
+  expect(weekOf(new Date(2026, 11, 25))[0]).toBe('2026-12-21');
+});
+
+it('el valor del día cambia solo desde su fecha', () => {
+  const rates = applyRateChange([{ from: '2026-12-21', amount: 60000 }], '2027-01-04', 70000);
+  expect([rateOn(rates, '2026-12-01'), rateOn(rates, '2027-01-03'), rateOn(rates, '2027-01-04')]).toEqual([60000, 60000, 70000]);
+});
+
+it('describe el pago como se venía escribiendo', () => {
+  expect(paymentDescription('Dago', week)).toBe('Jornales Dago semana 21 al 25 de diciembre');
+  expect(paymentDescription('Dago', [day('2026-11-30'), day('2026-12-04')])).toBe('Jornales Dago semana 30 de noviembre al 4 de diciembre');
+  expect(paymentDescription('Dago', [day('2026-12-24')])).toBe('Jornal Dago 24 de diciembre');
+  expect(paymentDescription('Papá', [day('2026-12-24', { status: 'undated' })])).toBe('Jornales Papá');
+});

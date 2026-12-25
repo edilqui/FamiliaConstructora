@@ -37,6 +37,10 @@ const FIELD_LABELS: Record<string, string> = {
   projectStatus: 'Estado',
   hasQuota: 'Se reparte entre integrantes',
   members: 'Integrantes',
+  dailyRate: 'Valor del día',
+  workerKind: 'Forma de pago',
+  allowsExtras: 'Recibe extras',
+  workerActive: 'Estado',
 };
 
 const ROLE_LABELS: Record<string, string> = { member: 'Miembro', collaborator: 'Colaborador' };
@@ -44,6 +48,8 @@ const ROLE_LABELS: Record<string, string> = { member: 'Miembro', collaborator: '
 function describeAction(entry: AuditEntry): string {
   const kind = entry.entityType === 'payable' ? 'una cuenta por pagar'
     : entry.entityType === 'project' ? 'un proyecto'
+    : entry.entityType === 'worker' ? 'un trabajador'
+    : entry.entityType === 'workday' ? 'días de trabajo'
     : entry.entityType === 'stage' ? 'una etapa de obra'
     : entry.entityType === 'activity' ? 'una actividad de obra'
     : entry.transactionType === 'expense' ? 'un gasto'
@@ -51,8 +57,8 @@ function describeAction(entry: AuditEntry): string {
     : entry.transactionType === 'loan_repayment' ? 'una devolución de préstamo'
     : 'un aporte';
   switch (entry.action) {
-    case 'create': return `${['project', 'stage', 'activity'].includes(entry.entityType) ? 'creó' : 'registró'} ${kind}`;
-    case 'update': return entry.entityType === 'commitment' ? 'cambió un compromiso de aporte' : `editó ${kind}`;
+    case 'create': return `${['project', 'stage', 'activity', 'worker'].includes(entry.entityType) ? 'creó' : 'registró'} ${kind}`;
+    case 'update': return entry.entityType === 'commitment' ? 'cambió un compromiso de aporte' : entry.entityType === 'workday' ? 'anotó quién vino a trabajar' : `editó ${kind}`;
     case 'delete': return `eliminó ${kind}`;
     case 'approve': return 'aprobó a un usuario';
     case 'role_change': return 'cambió el rol de un usuario';
@@ -80,6 +86,7 @@ export default function AuditLog() {
       case 'unitPrice':
       case 'commitment':
       case 'budget':
+      case 'dailyRate':
         return formatCurrency(Number(value));
       case 'date':
       case 'dueDate':

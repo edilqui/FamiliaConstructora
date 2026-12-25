@@ -27,6 +27,7 @@ const Loans = lazyPage(() => import('./features/Loans'));
 const BrassBirmingham = lazyPage(() => import('./features/BrassBirmingham'));
 const BrassHistory = lazyPage(() => import('./features/BrassHistory'));
 const ConstructionManager = lazyPage(() => import('./features/ConstructionManager'));
+const Workers = lazyPage(() => import('./features/Workers'));
 const SiteLog = lazyPage(() => import('./features/SiteLog'));
 const ActivityDetail = lazyPage(() => import('./features/ActivityDetail'));
 
@@ -303,6 +304,16 @@ function App() {
             <ProtectedRoute>
               <Layout>
                 <Estimator />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/obra/trabajadores"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <Workers />
               </Layout>
             </ProtectedRoute>
           }

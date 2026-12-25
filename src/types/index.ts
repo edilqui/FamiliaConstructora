@@ -58,6 +58,7 @@ export interface Transaction {
   lenderName?: string; // Quién prestó (nombre libre)
   lenderUserId?: string | null; // Si quien prestó usa la app
   dueDate?: Date | null; // Fecha acordada para devolver (opcional, solo préstamos)
+  workerId?: string; // Pago o adelanto a un trabajador: se descuenta de lo que se le debe
   forgiven?: boolean; // Devolución que no salió de la caja: el saldo se perdonó y pasó a ser aporte
   createdAt: Date;
 }
@@ -165,7 +166,7 @@ export interface AuditChange {
 export interface AuditEntry {
   id: string;
   action: AuditAction;
-  entityType: 'transaction' | 'user' | 'backup' | 'commitment' | 'payable' | 'project' | 'stage' | 'activity';
+  entityType: 'transaction' | 'user' | 'backup' | 'commitment' | 'payable' | 'project' | 'stage' | 'activity' | 'worker' | 'workday';
   entityId: string;
   summary: string; // Descripción del movimiento o nombre del usuario afectado
   transactionType: TransactionType | null;
@@ -185,6 +186,46 @@ export interface CommitmentPeriod {
 export interface Commitment {
   userId: string;
   periods: CommitmentPeriod[]; // Ordenados por mes
+}
+
+// --- TRABAJADORES ---
+// paid: se le paga con plata. contribution: es de la familia y su trabajo cuenta como aporte suyo
+export type WorkerKind = 'paid' | 'contribution';
+
+export interface WorkerRate {
+  from: string; // Día en que empieza a regir, 'yyyy-MM-dd'
+  amount: number;
+}
+
+export interface Worker {
+  id: string;
+  name: string;
+  kind: WorkerKind;
+  userId: string | null; // Usuario al que se le anota el aporte (solo kind 'contribution')
+  allowsExtras: boolean; // Recibe extras por fundición o descarga
+  rates: WorkerRate[]; // Valor del día completo
+  startDate: string; // Desde cuándo se avisa si falta anotar un día
+  active: boolean;
+}
+
+// undated: días que se deben sin recordar cuáles fueron. Sin documento = sin anotar
+export type WorkDayStatus = 'full' | 'half' | 'absent' | 'undated';
+
+export interface WorkDay {
+  id: string; // {workerId}_{fecha}, menos los 'undated'
+  workerId: string;
+  date: string; // 'yyyy-MM-dd'
+  status: WorkDayStatus;
+  amount: number; // Lo ganado ese día, sin extras
+  extra: number;
+  extraReason: string;
+  note: string; // Motivo de la falta u observación
+  count?: number; // Cantidad de días (solo 'undated')
+  projectId: string | null;
+  stageId?: string | null;
+  stageName?: string | null;
+  activityId?: string | null;
+  activityName?: string | null;
 }
 
 // --- ESTIMADOR DE COSTOS ---

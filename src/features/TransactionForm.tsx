@@ -556,6 +556,12 @@ export default function TransactionForm({ onClose, defaultProjectId, transaction
             </div>
           </div>
 
+          {!isEditMode && categories.some((c) => c.id === categoryId && lenderKey(c.name) === 'jornales') && (
+            <p className="bg-orange-50 border border-orange-200 rounded-xl p-3 text-xs text-orange-900 leading-relaxed">
+              ¿Es el pago o el adelanto de un trabajador? Regístralo en <strong>Obra → Trabajadores</strong>: así se descuenta de lo que se le debe.
+            </p>
+          )}
+
           {/* ACTIVIDAD DE OBRA (Opcional) */}
           <div className="rounded-2xl border border-orange-100 overflow-hidden">
             <button
