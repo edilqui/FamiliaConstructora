@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contribution, tx } from '../test/builders';
-import { applyRateChange, attendanceStats, paidByMonth, paidInPeriod, paintDay, paymentDescription, rateOn, summarizeCrew, summarizeWorker, unmarkedDays, weekOf } from './workers';
+import { applyRateChange, attendanceStats, daysToMark, latestPlaceDay, paidByMonth, paidInPeriod, paintDay, paymentDescription, rateOn, summarizeCrew, summarizeWorker, unmarkedDays, weekOf } from './workers';
 import type { WorkDay, Worker } from '../types';
 
 const worker = (data: Partial<Worker> = {}): Worker => ({
@@ -104,4 +104,18 @@ describe('marcar varios días', () => {
     expect(paintDay(worker(), '2026-12-22', 'full', [], before)).toBeNull();
     expect(paintDay(worker(), '2026-12-22', 'full', ['Fundición'], before)).toMatchObject({ amount: 70000, extra: 20000, note: 'hasta tarde' });
   });
+});
+
+it('al pagar avisa también si falta anotar hoy, menos el fin de semana', () => {
+  const friday = new Date(2026, 11, 25, 17);
+  expect(daysToMark(worker(), week.slice(0, 4), friday)).toEqual(['2026-12-25']);
+  expect(daysToMark(worker(), week, friday)).toEqual([]);
+  expect(daysToMark(worker(), week, new Date(2026, 11, 26, 9))).toEqual([]);
+  expect(daysToMark(worker({ active: false }), [], friday)).toEqual([]);
+});
+
+it('el pago toma el proyecto del último día de esa persona', () => {
+  const days = [day('2026-12-21', { projectId: 'p2' }), day('2026-12-24', { workerId: 'jon', projectId: 'p1' })];
+  expect(latestPlaceDay('dago', days)?.projectId).toBe('p2');
+  expect(latestPlaceDay('nuevo', days)?.projectId).toBe('p1');
 });

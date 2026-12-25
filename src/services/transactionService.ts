@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocFromCache, serverTimestamp, deleteField, writeBatch, type DocumentData, type DocumentReference } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocFromCache, serverTimestamp, deleteField, writeBatch, type WriteBatch, type DocumentData, type DocumentReference } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { commitBatch, setDoc } from './firestoreWrites';
 import { Transaction, TransactionType } from '../types';
@@ -94,20 +94,21 @@ const buildTransactionData = (params: AddTransactionParams) => {
   return data;
 };
 
-// Dos movimientos que van juntos (gasto + aporte de bolsillo, gasto + préstamo,
-// devolución perdonada + aporte): se guardan vinculados, o no se guarda ninguno.
-// Devuelve el id del primero (necesario para asociarle un recibo).
-export const addDirectPayment = async (
-  expense: AddTransactionParams,
-  contribution: AddTransactionParams
-): Promise<string> => {
+export interface PaymentPair {
+  expense: AddTransactionParams;
+  linked?: AddTransactionParams; // Aporte o préstamo que lo cubrió
+}
+
+const addPaymentToBatch = (batch: WriteBatch, { expense, linked }: PaymentPair): string => {
   const transactionsRef = collection(db, 'transactions');
   const expenseRef = doc(transactionsRef);
-  const contributionRef = doc(transactionsRef);
-
-  const batch = writeBatch(db);
-  batch.set(expenseRef, { ...buildTransactionData(expense), linkedTransactionId: contributionRef.id });
-  batch.set(contributionRef, { ...buildTransactionData(contribution), linkedTransactionId: expenseRef.id });
+  if (linked) {
+    const linkedRef = doc(transactionsRef);
+    batch.set(expenseRef, { ...buildTransactionData(expense), linkedTransactionId: linkedRef.id });
+    batch.set(linkedRef, { ...buildTransactionData(linked), linkedTransactionId: expenseRef.id });
+  } else {
+    batch.set(expenseRef, buildTransactionData(expense));
+  }
   addAuditEntry(batch, {
     action: 'create',
     entityType: 'transaction',
@@ -115,12 +116,50 @@ export const addDirectPayment = async (
     summary: expense.description,
     transactionType: expense.type,
     amount: expense.amount,
-    changes: contribution.type === 'loan'
-      ? [{ field: 'lenderName', from: null, to: contribution.lenderName ?? null }]
-      : [{ field: 'payerId', from: null, to: contribution.userId }],
+    ...(linked && {
+      changes: linked.type === 'loan'
+        ? [{ field: 'lenderName', from: null, to: linked.lenderName ?? null }]
+        : [{ field: 'payerId', from: null, to: linked.userId }],
+    }),
     actorId: expense.registeredBy,
     actorName: expense.registeredByName,
   });
+  return expenseRef.id;
+};
+
+/** Varios pagos juntos: se guardan todos o ninguno, con un solo aviso */
+export const addPayments = async (payments: PaymentPair[], message: string): Promise<void> => {
+  if (payments.length === 0) return;
+  const batch = writeBatch(db);
+  const ids = payments.map((p) => addPaymentToBatch(batch, p));
+  await commitBatch(batch);
+  const first = payments[0].expense;
+  try {
+    await createNotification({
+      type: NOTIFY_TYPE.expense,
+      message,
+      createdBy: first.registeredBy,
+      createdByName: first.registeredByName,
+      transactionId: ids[0],
+      transactionDescription: payments.map((p) => p.expense.description).join(', '),
+      amount: payments.reduce((s, p) => s + p.expense.amount, 0),
+      projectName: first.project,
+      excludeUserId: first.registeredBy,
+    });
+  } catch (notificationError) {
+    console.error('Pagos guardados, pero falló la notificación:', notificationError);
+  }
+};
+
+// Dos movimientos que van juntos (gasto + aporte de bolsillo, gasto + préstamo,
+// devolución perdonada + aporte): se guardan vinculados, o no se guarda ninguno.
+// Devuelve el id del primero (necesario para asociarle un recibo).
+export const addDirectPayment = async (
+  expense: AddTransactionParams,
+  contribution: AddTransactionParams
+): Promise<string> => {
+  const batch = writeBatch(db);
+  const expenseRef = { id: addPaymentToBatch(batch, { expense, linked: contribution }) };
   await commitBatch(batch);
 
   // Notificación secundaria: un solo aviso por el pago, no uno por cada documento

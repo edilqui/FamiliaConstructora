@@ -2,7 +2,7 @@ import { collection, doc, onSnapshot, serverTimestamp, writeBatch } from 'fireba
 import { db } from '../config/firebase';
 import { commitBatch } from './firestoreWrites';
 import { addAuditEntry } from './auditService';
-import { addDirectPayment, addTransaction } from './transactionService';
+import { addDirectPayment, addPayments, addTransaction, type PaymentPair } from './transactionService';
 import { buildDirectPaymentDescription } from '../lib/directPayments';
 import { buildLoanDescription } from '../lib/loans';
 import { formatCurrency } from '../lib/utils';
@@ -236,8 +236,7 @@ export interface WorkerPaymentInput {
   activityName?: string | null;
 }
 
-/** Pago o adelanto: siempre es un gasto de la obra, y el saldo del trabajador lo descuenta */
-export const payWorker = (input: WorkerPaymentInput, actor: Actor): Promise<string> => {
+const paymentPair = (input: WorkerPaymentInput, actor: Actor): PaymentPair => {
   const { worker, source } = input;
   const base = {
     amount: input.amount, registeredBy: actor.id, registeredByName: actor.name,
@@ -252,17 +251,30 @@ export const payWorker = (input: WorkerPaymentInput, actor: Actor): Promise<stri
     stageId: input.stageId, stageName: input.stageName,
     activityId: input.activityId, activityName: input.activityName,
   };
-  if (source.kind === 'box') return addTransaction(expense);
+  if (source.kind === 'box') return { expense };
   const other = { ...base, projectId: null, categoryId: null, categoryName: 'N/A' };
   if (source.kind === 'pocket') {
-    return addDirectPayment(expense, {
+    return { expense, linked: {
       ...other, type: 'contribution', project: 'Aporte', userId: source.payer.id,
       description: buildDirectPaymentDescription(source.payer.name, input.description),
-    });
+    } };
   }
-  return addDirectPayment(expense, {
+  return { expense, linked: {
     ...other, type: 'loan', project: 'Préstamos', userId: actor.id,
     description: buildLoanDescription(source.lenderName, input.description),
     lenderName: source.lenderName, lenderUserId: source.lenderUserId,
-  });
+  } };
 };
+
+/** Pago o adelanto: siempre es un gasto de la obra, y el saldo del trabajador lo descuenta */
+export const payWorker = (input: WorkerPaymentInput, actor: Actor): Promise<string> => {
+  const { expense, linked } = paymentPair(input, actor);
+  return linked ? addDirectPayment(expense, linked) : addTransaction(expense);
+};
+
+/** La semana de todos de una vez: se guardan todos los pagos o ninguno */
+export const payCrew = (inputs: WorkerPaymentInput[], actor: Actor): Promise<void> =>
+  addPayments(
+    inputs.map((input) => paymentPair(input, actor)),
+    `${actor.name} registró los jornales de ${inputs.map((i) => i.worker.name).join(', ')}`,
+  );

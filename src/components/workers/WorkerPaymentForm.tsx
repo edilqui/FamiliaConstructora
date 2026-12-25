@@ -1,16 +1,17 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Check, Loader2 } from 'lucide-react';
 import AmountInput from '../AmountInput';
 import FormError from '../FormError';
+import PaymentSourceFields, { resolveSource, useLenders, type SourceChoice } from './PaymentSourceFields';
 import PlaceFields, { placeOf, storedPlace } from './PlaceFields';
-import Sheet, { SheetFooter, chipClass, inputClass, labelClass, primaryButton } from './Sheet';
+import Sheet, { SheetFooter, inputClass, labelClass, primaryButton } from './Sheet';
 import { useDashboardData } from '../../hooks/useDashboardData';
-import { lenderKey, summarizeLoans } from '../../lib/loans';
+import { lenderKey } from '../../lib/loans';
 import { formatCurrency } from '../../lib/utils';
-import { dayKey, dayToDate, paymentDescription, type WorkerSummary } from '../../lib/workers';
-import { payWorker, type PaymentSource } from '../../services/workerService';
+import { dayKey, dayToDate, latestPlaceDay, paymentDescription, paymentTime, type WorkerSummary } from '../../lib/workers';
+import { payWorker } from '../../services/workerService';
 import { useAuthStore } from '../../store/useAuthStore';
 import { toast } from '../../store/useToastStore';
 import type { WorkDay } from '../../types';
@@ -31,22 +32,12 @@ export default function WorkerPaymentForm({ summary, workDays, mode, onClose }: 
   const [amount, setAmount] = useState(mode === 'pay' && balance > 0 ? String(balance) : '');
   const [date, setDate] = useState(dayKey(new Date()));
   const [notes, setNotes] = useState('');
-  const [sourceKind, setSourceKind] = useState<PaymentSource['kind']>('box');
-  const [payerId, setPayerId] = useState(user?.id ?? '');
-  const [lender, setLender] = useState('');
-  const [place, setPlace] = useState(() => {
-    const latest = workDays.filter((d) => d.workerId === worker.id && d.projectId).sort((a, b) => b.date.localeCompare(a.date))[0]
-      ?? workDays.filter((d) => d.projectId).sort((a, b) => b.date.localeCompare(a.date))[0];
-    return placeOf(latest, '');
-  });
+  const [source, setSource] = useState<SourceChoice>({ kind: 'box', payerId: user?.id ?? '', lender: '' });
+  const [place, setPlace] = useState(() => placeOf(latestPlaceDay(worker.id, workDays), ''));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const lenders = useMemo(() => {
-    const known = summarizeLoans(transactions).lenders.map((l) => ({ name: l.name, userId: l.userId }));
-    const rest = users.filter((u) => !known.some((l) => lenderKey(l.name) === lenderKey(u.name)));
-    return [...known, ...rest.map((u) => ({ name: u.name, userId: u.id }))];
-  }, [transactions, users]);
+  const lenders = useLenders(transactions, users);
 
   const value = Math.round(parseFloat(amount) || 0);
   const after = balance - value;
@@ -65,26 +56,13 @@ export default function WorkerPaymentForm({ summary, workDays, mode, onClose }: 
     const category = categories.find((c) => !c.isGroup && lenderKey(c.name) === 'jornales');
     if (!category) return setError('Falta la categoría "Jornales". Créala en Ajustes → Categorías.');
 
-    let source: PaymentSource = { kind: 'box' };
-    const payer = users.find((u) => u.id === (asContribution ? worker.userId : payerId));
-    if (asContribution || sourceKind === 'pocket') {
-      if (!payer) return setError('¿Quién lo pagó de su bolsillo?');
-      source = { kind: 'pocket', payer };
-    } else if (sourceKind === 'loan') {
-      const name = lender.trim().replace(/\s+/g, ' ');
-      if (!name) return setError('¿Quién prestó la plata?');
-      const known = lenders.find((l) => lenderKey(l.name) === lenderKey(name));
-      source = { kind: 'loan', lenderName: known?.name ?? name, lenderUserId: known?.userId ?? null };
-    }
+    const from = resolveSource(asContribution ? { kind: 'pocket', payerId: worker.userId ?? '', lender: '' } : source, users, lenders);
+    if (typeof from === 'string') return setError(from);
 
     setSaving(true);
     try {
-      const now = new Date();
-      const when = dayToDate(date);
-      if (date === dayKey(now)) when.setHours(now.getHours(), now.getMinutes());
-      else when.setHours(12);
       await payWorker({
-        worker, amount: value, notes: notes.trim(), date: when, source, category, project,
+        worker, amount: value, notes: notes.trim(), date: paymentTime(date), source: from, category, project,
         description: mode === 'advance' ? `Adelanto a ${worker.name}` : paymentDescription(worker.name, owedDays),
         ...storedPlace(place),
       }, user);
@@ -125,34 +103,7 @@ export default function WorkerPaymentForm({ summary, workDays, mode, onClose }: 
         {asContribution ? (
           <p className="text-xs text-gray-600 leading-relaxed">Queda como gasto de la obra y como aporte de {worker.name} por el mismo valor. No sale plata de la caja.</p>
         ) : (
-          <div>
-            <p className={labelClass}>¿De dónde sale la plata?</p>
-            <div className="flex flex-wrap gap-2">
-              {([['box', 'Caja común'], ['pocket', 'Bolsillo de alguien'], ['loan', 'Un préstamo']] as const).map(([id, label]) => (
-                <button key={id} type="button" aria-pressed={sourceKind === id} onClick={() => setSourceKind(id)} className={chipClass(sourceKind === id)}>{label}</button>
-              ))}
-            </div>
-            {sourceKind === 'box' && (
-              <p className={`text-xs mt-2 ml-1 ${value > totalInBox ? 'text-red-600 font-medium' : 'text-gray-500'}`}>En la caja hay {formatCurrency(totalInBox)}.</p>
-            )}
-            {sourceKind === 'pocket' && (
-              <div className="mt-3">
-                <p className="text-xs text-gray-600 mb-2">¿Quién lo pagó? Queda como aporte suyo.</p>
-                <div className="flex flex-wrap gap-2">
-                  {users.map((u) => <button key={u.id} type="button" aria-pressed={payerId === u.id} onClick={() => setPayerId(u.id)} className={chipClass(payerId === u.id)}>{u.name}</button>)}
-                </div>
-              </div>
-            )}
-            {sourceKind === 'loan' && (
-              <div className="mt-3">
-                <p className="text-xs text-gray-600 mb-2">¿Quién la prestó? El grupo se la queda debiendo.</p>
-                <div className="flex flex-wrap gap-2 mb-2">
-                  {lenders.slice(0, 8).map((l) => <button key={l.name} type="button" aria-pressed={lenderKey(lender) === lenderKey(l.name)} onClick={() => setLender(l.name)} className={chipClass(lenderKey(lender) === lenderKey(l.name))}>{l.name}</button>)}
-                </div>
-                <input value={lender} onChange={(e) => setLender(e.target.value)} placeholder="U otro nombre" aria-label="Quién prestó" className={inputClass} />
-              </div>
-            )}
-          </div>
+          <PaymentSourceFields value={source} onChange={setSource} amount={value} totalInBox={totalInBox} users={users} lenders={lenders} />
         )}
 
         <PlaceFields projects={projects} value={place} onChange={setPlace} />

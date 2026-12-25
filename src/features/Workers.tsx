@@ -2,18 +2,19 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { addDays, format } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, HardHat, Loader2, Plus } from 'lucide-react';
+import { BarChart3, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, HandCoins, HardHat, Loader2, Plus } from 'lucide-react';
 import AttendanceSheet from '../components/workers/AttendanceSheet';
 import DayMark, { DayLegend } from '../components/workers/DayMark';
 import PageHeader from '../components/workers/PageHeader';
+import PayWeekSheet from '../components/workers/PayWeekSheet';
 import WorkerForm from '../components/workers/WorkerForm';
 import { useDashboardData } from '../hooks/useDashboardData';
 import { useWorkers } from '../hooks/useWorkers';
 import { cn, formatCurrency } from '../lib/utils';
-import { dayKey, dayToDate, paidEntries, summarizeCrew, unmarkedDays, weekOf, workDayId } from '../lib/workers';
+import { dayKey, dayToDate, paidEntries, payable, summarizeCrew, unmarkedDays, weekOf, workDayId } from '../lib/workers';
 import { useAuthStore } from '../store/useAuthStore';
 
-type Dialog = { kind: 'day'; date: string; workerId?: string } | { kind: 'worker' };
+type Dialog = { kind: 'day'; date: string; workerId?: string } | { kind: 'worker' } | { kind: 'week' };
 
 const shortDay = (key: string) => format(dayToDate(key), 'EEE d', { locale: es });
 
@@ -33,6 +34,7 @@ export default function Workers() {
   const daysById = useMemo(() => new Map(workDays.map((d) => [d.id, d])), [workDays]);
   const active = crew.workers.filter((s) => s.worker.active);
   const inactive = crew.workers.filter((s) => !s.worker.active);
+  const canPay = payable(crew.workers).length > 0;
   const missing = active.map((s) => ({ worker: s.worker, dates: unmarkedDays(s.worker, workDays) })).filter((m) => m.dates.length > 0);
 
   const fullWeek = weekOf(dayToDate(monday));
@@ -71,13 +73,23 @@ export default function Workers() {
               </button>
             </div>
 
-            {active.length > 0 && (
-              <>
-                {canEdit && (
-                  <button onClick={() => setDialog({ kind: 'day', date: today })} className="w-full min-h-[52px] py-3 bg-orange-600 text-white rounded-xl font-bold shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2">
-                    <ClipboardCheck className="w-5 h-5" /> Anotar quién vino hoy
+            {canEdit && (active.length > 0 || canPay) && (
+              <div className="flex gap-2">
+                {active.length > 0 && (
+                  <button onClick={() => setDialog({ kind: 'day', date: today })} className="flex-1 min-h-[52px] py-3 bg-orange-600 text-white rounded-xl font-bold shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                    <ClipboardCheck className="w-5 h-5" /> {canPay ? 'Anotar hoy' : 'Anotar quién vino hoy'}
                   </button>
                 )}
+                {canPay && (
+                  <button onClick={() => setDialog({ kind: 'week' })} className="flex-1 min-h-[52px] py-3 bg-emerald-700 text-white rounded-xl font-bold shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                    <HandCoins className="w-5 h-5" /> Pagar semana
+                  </button>
+                )}
+              </div>
+            )}
+
+            {active.length > 0 && (
+              <>
 
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
                   <div className="flex items-center justify-between border-b border-gray-100">
@@ -210,6 +222,7 @@ export default function Workers() {
       </div>
 
       {dialog?.kind === 'day' && <AttendanceSheet date={dialog.date} workers={sheetWorkers} workDays={workDays} projects={projects} onClose={closeDialog} />}
+      {dialog?.kind === 'week' && <PayWeekSheet summaries={crew.workers} workDays={workDays} onClose={closeDialog} />}
       {dialog?.kind === 'worker' && <WorkerForm workers={workers} workDays={workDays} users={users} onClose={closeDialog} />}
     </div>
   );

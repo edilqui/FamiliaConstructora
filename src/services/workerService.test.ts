@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { store } from '../test/fakeFirestore';
 import { exportAllData } from './backupService';
-import { addUndatedDays, createWorker, payWorker, saveAttendance, saveWorkerDays, updateWorker, type PaymentSource, type WorkDayDraft } from './workerService';
+import { addUndatedDays, createWorker, payCrew, payWorker, saveAttendance, saveWorkerDays, updateWorker, type PaymentSource, type WorkDayDraft } from './workerService';
 import { summarizeWorker } from '../lib/workers';
 import { cashEffect } from '../lib/loans';
 import type { Transaction, WorkDay, Worker } from '../types';
@@ -76,4 +76,24 @@ it('varios días de una persona se guardan y se borran juntos, con un solo regis
   expect(docs('auditLog')).toHaveLength(logs + 1);
   await saveWorkerDays(worker, [{ date: '2026-12-21', before: docs<WorkDay>('workDays')[0], after: null }], actor);
   expect(balance(worker)).toBe(80000);
+});
+
+it('pagar la semana deja a todos al día: la caja paga a unos y el socio queda con su aporte', async () => {
+  await createWorker(input, actor);
+  await createWorker({ ...input, name: 'Juan', kind: 'contribution', userId: 'juan', rate: 90000 }, actor);
+  const [dago, juan] = ['Dago', 'Juan'].map((n) => docs<Worker>('workers').find((w) => w.name === n)!);
+  await saveAttendance('2026-12-21', [{ worker: dago, after: draft() }, { worker: juan, after: draft({ amount: 90000 }) }], actor);
+  const common = { notes: '', date: new Date(2026, 11, 25), category: { id: 'c1', name: 'Jornales' }, project: { id: 'p1', name: 'Obra' } };
+  const notices = docs('notifications').length;
+  await payCrew([
+    { ...common, worker: dago, amount: 60000, description: 'Jornal Dago', source: { kind: 'box' } },
+    { ...common, worker: juan, amount: 90000, description: 'Jornal Juan', source: { kind: 'pocket', payer: { id: 'juan', name: 'Juan' } } },
+  ], actor);
+  expect([balance(dago), balance(juan)]).toEqual([0, 0]);
+  const saved = docs<Transaction>('transactions');
+  expect(saved.reduce((s, t) => s + cashEffect(t), 0)).toBe(-60000);
+  const contributionTx = saved.find((t) => t.type === 'contribution')!;
+  expect(contributionTx).toMatchObject({ userId: 'juan', amount: 90000 });
+  expect(saved.find((t) => t.id === contributionTx.linkedTransactionId)).toMatchObject({ workerId: juan.id, linkedTransactionId: contributionTx.id });
+  expect(docs('notifications').length - notices).toBeLessThanOrEqual(1);
 });

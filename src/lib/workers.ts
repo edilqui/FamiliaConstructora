@@ -169,6 +169,32 @@ export function paintDay(worker: Worker, date: string, mark: Mark, reasons: stri
   };
 }
 
+/** A quienes toca pagarles (o anotarles su trabajo). Incluye a quien ya no trabaja si quedó pendiente */
+export const payable = (summaries: WorkerSummary[]): WorkerSummary[] => summaries.filter((s) => s.balance > 0);
+
+/** Días sin anotar contando hoy: al pagar el viernes, el viernes también importa */
+export function daysToMark(worker: Worker, workDays: WorkDay[], now: Date = new Date()): string[] {
+  const today = dayKey(now);
+  const isWeekday = now.getDay() !== 0 && now.getDay() !== 6;
+  const pendingToday = worker.active && isWeekday && worker.startDate <= today
+    && !workDays.some((d) => d.workerId === worker.id && d.date === today && d.status !== 'undated');
+  return [...unmarkedDays(worker, workDays, now), ...(pendingToday ? [today] : [])];
+}
+
+/** El último día con proyecto: el suyo, o el de cualquiera si no tiene */
+export function latestPlaceDay(workerId: string, workDays: WorkDay[]): WorkDay | undefined {
+  const placed = workDays.filter((d) => d.projectId).sort((a, b) => b.date.localeCompare(a.date));
+  return placed.find((d) => d.workerId === workerId) ?? placed[0];
+}
+
+/** Hoy lleva la hora actual; un día pasado, el mediodía */
+export function paymentTime(date: string, now: Date = new Date()): Date {
+  const when = dayToDate(date);
+  if (date === dayKey(now)) when.setHours(now.getHours(), now.getMinutes());
+  else when.setHours(12);
+  return when;
+}
+
 const longDay = (key: string) => format(dayToDate(key), "d 'de' MMMM", { locale: es });
 
 /** "Jornales Dago semana 21 al 25 de diciembre", como se venían escribiendo */
