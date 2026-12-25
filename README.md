@@ -73,7 +73,7 @@ npm install
 npm run dev
 
 # Compilar para producción
-npm run build
+npm run build   # también corre las pruebas (npm test)
 ```
 
 ## Estructura del Proyecto

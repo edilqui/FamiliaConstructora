@@ -1,4 +1,5 @@
-import { ReactNode } from 'react';
+import { ReactNode, Suspense } from 'react';
+import { Loader2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import BottomNav from './BottomNav';
@@ -27,7 +28,11 @@ export default function Layout({ children }: LayoutProps) {
         }
       >
         {/* La key reinicia el error al navegar: el BottomNav sigue sirviendo de salida */}
-        <ErrorBoundary key={pathname}>{children}</ErrorBoundary>
+        <ErrorBoundary key={pathname}>
+          <Suspense fallback={<div className="flex justify-center items-center h-screen"><Loader2 className="w-8 h-8 animate-spin text-blue-600" /></div>}>
+            {children}
+          </Suspense>
+        </ErrorBoundary>
       </main>
       {user && <BottomNav />}
       <OfflineBanner />
